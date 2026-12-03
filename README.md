@@ -142,6 +142,60 @@ import { voiceOver } from "@guidepup/guidepup";
 })();
 ```
 
+### Desktop Applications
+
+#### NVDA
+
+Guidepup is not limited to browsers: NVDA reads any Windows application. Use `windowsLaunch` to start a desktop application (Electron, Python, Qt, WPF, ...) and focus its window, or `windowsFocus` for one that is already running.
+
+```ts
+import { nvda, windowsLaunch } from "@guidepup/guidepup";
+
+(async () => {
+  await nvda.start();
+
+  const app = await windowsLaunch("python", {
+    args: ["app.py"],
+    windowTitle: "My App",
+  });
+
+  await nvda.press("Tab");
+
+  console.log(await nvda.lastSpokenPhrase());
+
+  await app.quit();
+  await nvda.stop();
+})();
+```
+
+For a guarded walk through an application, use `windowsApplicationSession`. It focuses the window, and before and after every key confirms the window is still alive and in front, stopping rather than sending keys to another application. After each step it waits for speech to settle and returns what was spoken. Start NVDA with `capture: true`, and with `settings: { speech: { synth: "silence" } }` if you do not want to hear it: speech is still captured.
+
+```ts
+import { nvda, windowsApplicationSession } from "@guidepup/guidepup";
+
+(async () => {
+  await nvda.start({ capture: true, settings: { speech: { synth: "silence" } } });
+
+  const session = await windowsApplicationSession(nvda, {
+    windowTitle: "My App",
+  });
+
+  // Tab until focus comes back round (or the same phrase repeats).
+  const { steps, stoppedBy } = await session.walk("Tab");
+
+  console.log(stoppedBy, steps.map(({ phrase }) => phrase));
+
+  // Arrows, Escape and other keys. Shortcuts that would leave the application
+  // under test (Alt+F4, Alt+Tab, Win+...) are refused.
+  console.log(await session.press("ArrowDown", { count: 3 }));
+  console.log(await session.press("Escape"));
+
+  await nvda.stop();
+})();
+```
+
+See the [desktop example](https://github.com/guidepup/guidepup/tree/main/examples/hello-nvda-desktop). For Electron applications driven by Playwright, see [`@guidepup/playwright`](https://github.com/guidepup/guidepup-playwright).
+
 ## Powerful Tooling
 
 Check out some of the other Guidepup tooling:

@@ -20,3 +20,19 @@ export const ERR_SEND_KEYS = "Unable to send keys";
 export const ERR_NVDA_FAILED_TO_GET_SETTINGS = "Failed to get NVDA settings";
 export const ERR_NVDA_FAILED_TO_SET_SETTING = "Failed to set NVDA setting";
 export const ERR_NVDA_UNSUPPORTED_SETTING = "Unsupported NVDA setting: ";
+
+export const ERR_FOCUS = "Unable to focus window";
+export const ERR_FOCUS_NO_IDENTIFIER =
+  "A window title or process id is required to focus a window";
+export const ERR_LAUNCH = "Unable to launch application";
+export const ERR_LAUNCH_WINDOW_TIMEOUT =
+  "Timed out waiting for the application window to appear";
+export const ERR_IS_FOREGROUND = "Unable to check the window state";
+export const ERR_SESSION_FOCUS_LOST =
+  "Focus left the application window; stopped so no keys are sent to another application";
+export const ERR_SESSION_WINDOW_CLOSED =
+  "The application window was closed during the session";
+export const ERR_SESSION_KEY_INVALID =
+  "A key must be text of 1 to 40 characters";
+export const ERR_SESSION_KEY_BLOCKED =
+  "This key is blocked because it would leave the application under test";
