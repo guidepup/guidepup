@@ -24,12 +24,12 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm install --global npm@12
-      - run: npx --min-release-age=0 --include=optional -y @guidepup/setup@0.30.0 setup --ci --macos-record
+      - run: npx --min-release-age=0 --include=optional --allow-scripts=ffmpeg-static -y @guidepup/setup@0.30.0 setup --ci --macos-record
       - run: npm ci --include=optional --no-audit --no-fund --no-progress
       - run: npm ci --prefix ./examples/playwright-voiceover --include=optional --no-audit --no-fund --no-progress
       - run: npm --prefix ./examples/playwright-voiceover rebuild ffmpeg-static --ignore-scripts=false
       - run: npm --prefix ./examples/playwright-voiceover run browsers
-      - run: npx --min-release-age=0 --include=optional -y @guidepup/setup@0.30.0 install
+      - run: npx --min-release-age=0 --include=optional --allow-scripts=ffmpeg-static -y @guidepup/setup@0.30.0 install
       - run: npm --prefix ./examples/playwright-voiceover run test:${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
         if: always()
