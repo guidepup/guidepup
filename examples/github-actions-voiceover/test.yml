@@ -17,12 +17,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: npm install --global npm@12
       - name: Enable VoiceOver Automation
         run: npx -y @guidepup/setup setup
 
       # Uncomment and add your steps for your Guidepup tests here
       # - name: Install Dependencies
-      #   run: npm ci --no-audit --no-fund --no-progress
+      #   run: npm ci --include=optional --no-audit --no-fund --no-progress
       # - name: Install VoiceOver Assets
       #   run: npx -y @guidepup/setup install
       # - name: VoiceOver Test

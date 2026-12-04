@@ -20,5 +20,7 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      - run: npm ci --no-audit --no-fund --no-progress
+          package-manager-cache: false
+      - run: npm install --global npm@12
+      - run: npm ci --include=optional --no-audit --no-fund --no-progress
       - run: npm run verify

@@ -17,6 +17,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: npm ci --no-audit --no-fund --no-progress
+      - run: npm install --global npm@12
+          package-manager-cache: false
+      - run: npm ci --include=optional --no-audit --no-fund --no-progress
       - run: npm run build
       - run: npm publish --access public
