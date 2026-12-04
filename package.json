@@ -1,6 +1,6 @@
 {
   "name": "@guidepup/guidepup",
-  "version": "0.40.0",
+  "version": "0.41.0",
   "description": "Screen reader automation library for testing.",
   "author": "Craig Morten <craig.morten@hotmail.co.uk>",
   "license": "MIT",
