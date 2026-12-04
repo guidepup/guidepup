@@ -24,10 +24,10 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: npm install --global npm@12
-      - run: npx --include=optional -y @guidepup/setup@0.30.0 setup --ci
+      - run: npx --min-release-age=0 --include=optional -y @guidepup/setup@0.30.0 setup --ci
       - run: npm ci --include=optional --no-audit --no-fund --no-progress
       - run: npm ci --prefix ./examples/playwright-nvda --include=optional --no-audit --no-fund --no-progress
-      - run: npx --include=optional -y @guidepup/setup@0.30.0 install
+      - run: npx --min-release-age=0 --include=optional -y @guidepup/setup@0.30.0 install
       - run: npm --prefix ./examples/playwright-nvda run browsers
       - run: npm --prefix ./examples/playwright-nvda run test:${{ matrix.browser }}
       - uses: actions/upload-artifact@v7
