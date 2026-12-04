@@ -8,11 +8,11 @@
       "defaultDownload": true,
       "assets": [
         {
-          "version": "0.3.0-51.1",
+          "version": "0.3.0-51.2",
           "platformVersion": "7",
           "repository": "guidepup/orca",
-          "asset": "guidepup-orca-0.3.0-51.1.tar.gz",
-          "sha256": "aec9d34ba4b258208938054e97a725216c8e4fbd00c5d9483c120cfccd2ef4f3"
+          "asset": "guidepup-orca-0.3.0-51.2.tar.gz",
+          "sha256": "4d90fe47d15bdfb0c1b8361d0abd15b8d93d43caa094863195d8ed6880589839"
         }
       ]
     },
@@ -23,10 +23,10 @@
       "defaultDownload": true,
       "assets": [
         {
-          "version": "0.2.1-2026.3",
+          "version": "0.2.1-2026.3.2",
           "repository": "guidepup/nvda",
-          "asset": "guidepup-nvda-0.2.1-2026.3.zip",
-          "sha256": "508ba38e9a48f4534bfc7fb1fa2f08f2ae10550983a53f1272abbeb50b2d2e19"
+          "asset": "guidepup-nvda-0.2.1-2026.3.2.zip",
+          "sha256": "870e6db7d4b81996907f8f84ca6e546c52a72796bbc2273c7c2ed541d4cdc00d"
         }
       ]
     },
@@ -58,18 +58,18 @@
           "sha256": "fd88500b740bb3389ec295465d35a5351d49a57fe120983aed3c761cfb349c6a"
         },
         {
-          "version": "0.0.1-VoiceOver4",
+          "version": "0.1.0-VoiceOver4",
           "platformVersion": "24",
           "repository": "guidepup/voiceover",
           "asset": "guidepup-voiceover-preferences-macos-15.dmg",
-          "sha256": "ef5a533e38f37aff44682b125b07855b4cd0eb24d04416d48df5097386580799"
+          "sha256": "313606f35b9e696f9b10ba858bdd9f7e093c49afe4d3033103cfa43175886fb7"
         },
         {
-          "version": "0.0.1-VoiceOver4",
+          "version": "0.1.0-VoiceOver4",
           "platformVersion": "25",
           "repository": "guidepup/voiceover",
           "asset": "guidepup-voiceover-preferences-macos-26.dmg",
-          "sha256": "c46e353d4f2d4a717d3362211de638ee55fcb58dbec9cf9abd0170c35d41b225"
+          "sha256": "5351df46145273d2faee37e99d85afa6caa17e48e03c0a230d22819660794012"
         },
         {
           "version": "0.1.0-VoiceOver4",

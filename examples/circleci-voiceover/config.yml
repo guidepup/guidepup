@@ -20,7 +20,7 @@ jobs:
       # Uncomment and add your steps for your Guidepup tests here
       # - run:
       #     name: Install Dependencies
-      #     command: npm ci --no-audit --no-fund --no-progress
+      #     command: npm ci --include=optional --no-audit --no-fund --no-progress
       # - run:
       #     name: VoiceOver Test
       #     command: npm run test

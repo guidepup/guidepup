@@ -2,8 +2,6 @@
   "name": "@guidepup/guidepup",
   "version": "0.40.0",
   "description": "Screen reader automation library for testing.",
-  "main": "lib/index.js",
-  "typings": "lib/index.d.ts",
   "author": "Craig Morten <craig.morten@hotmail.co.uk>",
   "license": "MIT",
   "repository": {
@@ -23,6 +21,11 @@
     "nvda",
     "guidepup"
   ],
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "lib/index.js",
+  "typings": "lib/index.d.ts",
   "scripts": {
     "build": "npm run clean && npm run compile",
     "clean": "rimraf lib",
@@ -53,5 +56,8 @@
     "dbus-native": "^0.15.1",
     "debug": "^4.4.3",
     "plist": "^4.0.0"
+  },
+  "allowScripts": {
+    "fsevents@2.3.3": true
   }
 }
