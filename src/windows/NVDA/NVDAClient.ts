@@ -74,7 +74,7 @@ const isSpeakMessage = (
   return message.type === SPEAK;
 };
 
-type ActionOptions = Pick<CommandOptions, "capture">;
+type ActionOptions = Pick<CommandOptions, "capture" | "captureOptions">;
 
 interface QueueAction {
   action: () => Promise<unknown>;
@@ -92,6 +92,7 @@ export class NVDAClient extends EventEmitter {
   #spokenPhrases = [];
   #consecutiveConnectionFailures = 0;
   #capture: CommandOptions["capture"];
+  #captureOptions: CommandOptions["captureOptions"];
 
   /**
    * Get the log of all spoken phrases for this NVDA connection.
@@ -116,7 +117,7 @@ export class NVDAClient extends EventEmitter {
   /**
    * Connect to a NVDA instance.
    */
-  async connect(options?: Pick<CommandOptions, "capture">): Promise<void> {
+  async connect(options?: ActionOptions): Promise<void> {
     const executablePath = getGuidepupNVDAInstallationPath();
 
     if (!executablePath) {
@@ -152,13 +153,20 @@ export class NVDAClient extends EventEmitter {
     }
 
     return await new Promise<void>((resolve, reject) =>
-      this.#connect(ca, options?.capture, resolve, reject),
+      this.#connect(
+        ca,
+        options?.capture,
+        options?.captureOptions,
+        resolve,
+        reject,
+      ),
     );
   }
 
   async #connect(
     ca: Buffer,
     capture: CommandOptions["capture"] = DEFAULT_CAPTURE,
+    captureOptions: CommandOptions["captureOptions"],
     onSuccess?: () => void,
     onError?: (error: Error) => void,
   ): Promise<void> {
@@ -167,6 +175,7 @@ export class NVDAClient extends EventEmitter {
     const onReady = () => {
       this.#consecutiveConnectionFailures = 0;
       this.#capture = capture;
+      this.#captureOptions = captureOptions;
 
       onSuccessCalled = true;
       onSuccess?.();
@@ -204,7 +213,7 @@ export class NVDAClient extends EventEmitter {
         MAX_CONSECUTIVE_CONNECTION_FAILURES
       ) {
         setTimeout(() => {
-          this.#connect(ca, capture, onSuccess, onError);
+          this.#connect(ca, capture, captureOptions, onSuccess, onError);
         }, POLL_INTERVAL);
 
         return;
@@ -272,6 +281,7 @@ export class NVDAClient extends EventEmitter {
 
     this.#socket = null;
     this.#capture = null;
+    this.#captureOptions = null;
   }
 
   /**
@@ -399,7 +409,15 @@ export class NVDAClient extends EventEmitter {
 
         result = await action();
 
-        timeoutId = setTimeout(timeoutHandler, SPEAK_DEBOUNCE_TIMEOUT);
+        // Wait longer for the first phrase if none was spoken during the action.
+        timeoutId = setTimeout(
+          timeoutHandler,
+          spokenPhrases.length
+            ? SPEAK_DEBOUNCE_TIMEOUT
+            : (options?.captureOptions?.initialTimeout ??
+                this.#captureOptions?.initialTimeout ??
+                SPEAK_DEBOUNCE_TIMEOUT),
+        );
 
         await speakPromise;
 
@@ -470,7 +488,10 @@ export class NVDAClient extends EventEmitter {
     }
 
     if (this.#socket.destroyed) {
-      await this.connect({ capture: this.#capture });
+      await this.connect({
+        capture: this.#capture,
+        captureOptions: this.#captureOptions,
+      });
     }
 
     return new Promise<void>((resolve, reject) => {
