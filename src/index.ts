@@ -3,7 +3,7 @@ export * from "./macOS";
 export * from "./windows";
 export type { Capture } from "./Capture";
 export type { ClickOptions } from "./ClickOptions";
-export type { CommandOptions } from "./CommandOptions";
+export type { CaptureOptions, CommandOptions } from "./CommandOptions";
 export type { KeyboardCommand } from "./KeyboardCommand";
 export type { KeyboardOptions } from "./KeyboardOptions";
 export type { KeyCodeCommand } from "./KeyCodeCommand";

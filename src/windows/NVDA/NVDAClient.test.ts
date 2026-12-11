@@ -451,6 +451,81 @@ describe("NVDAClient", () => {
         expect(() => client.stop()).not.toThrow();
       });
     });
+
+    describe("when captureOptions are passed to connect", () => {
+      beforeEach(async () => {
+        client.disconnect();
+
+        await client.connect({
+          capture: true,
+          captureOptions: { initialTimeout: 500 },
+        });
+      });
+
+      it("should use their initialTimeout for each action", async () => {
+        const target = client;
+        const capture = await client.enqueueAndTap(async () => {
+          setTimeout(() => target.emit("speak", "late phrase"), 800);
+        });
+
+        expect(capture.spokenPhrase).toBe("");
+      });
+
+      it("should wait longer than the default when theirs is larger", async () => {
+        client.disconnect();
+        await client.connect({
+          capture: true,
+          captureOptions: { initialTimeout: 2000 },
+        });
+
+        const target = client;
+        const capture = await client.enqueueAndTap(async () => {
+          setTimeout(() => target.emit("speak", "late phrase"), 1300);
+        });
+
+        expect(capture.spokenPhrase).toBe("late phrase");
+      }, 15_000);
+
+      it("should let an action's own initialTimeout override them", async () => {
+        const target = client;
+        const capture = await client.enqueueAndTap(
+          async () => {
+            setTimeout(() => target.emit("speak", "late phrase"), 800);
+          },
+          { captureOptions: { initialTimeout: 1500 } },
+        );
+
+        expect(capture.spokenPhrase).toBe("late phrase");
+      });
+
+      it("should keep them after reconnecting a destroyed socket", async () => {
+        let reconnections = 0;
+        nvdaServerFake.on("secureConnection", () => reconnections++);
+
+        clientSocket.destroy();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+
+        const target = client;
+        const capture = await client.enqueueAndTap(async () => {
+          setTimeout(() => target.emit("speak", "late phrase"), 800);
+        });
+
+        expect(reconnections).toBe(1);
+        expect(capture.spokenPhrase).toBe("");
+      });
+
+      it("should prefer a command's initialTimeout of 0 over theirs", async () => {
+        const target = client;
+        const capture = await client.enqueueAndTap(
+          async () => {
+            setTimeout(() => target.emit("speak", "late phrase"), 300);
+          },
+          { captureOptions: { initialTimeout: 0 } },
+        );
+
+        expect(capture.spokenPhrase).toBe("");
+      });
+    });
   });
 
   describe("when an old version of NVDA is running", () => {
@@ -739,5 +814,104 @@ describe("NVDAClient", () => {
 
       expect(await client.spokenPhraseLog()).toHaveLength(0);
     });
+  });
+
+  describe("when waiting for the first spoken phrase", () => {
+    // Bind the client now: a timer that outlives its test must not speak on the
+    // next test's client.
+    const speakAfter = (ms: number, phrase: string) => {
+      const target = client;
+
+      return async () => {
+        setTimeout(() => target.emit("speak", phrase), ms);
+      };
+    };
+
+    it("should capture a phrase within 1000 ms by default", async () => {
+      const capture = await client.enqueueAndTap(
+        speakAfter(700, "early phrase"),
+        { capture: true },
+      );
+
+      expect(capture.spokenPhrase).toBe("early phrase");
+    });
+
+    it("should not capture a phrase after 1000 ms by default", async () => {
+      const capture = await client.enqueueAndTap(
+        speakAfter(1300, "late phrase"),
+        { capture: true },
+      );
+
+      expect(capture.spokenPhrase).toBe("");
+    });
+
+    it("should wait for the action's initialTimeout", async () => {
+      const capture = await client.enqueueAndTap(
+        speakAfter(1300, "late phrase"),
+        { capture: true, captureOptions: { initialTimeout: 2000 } },
+      );
+
+      expect(capture.spokenPhrase).toBe("late phrase");
+    });
+
+    it("should still stop 1000 ms after a phrase once one has been spoken", async () => {
+      const target = client;
+      const capture = await client.enqueueAndTap(
+        async () => {
+          setTimeout(() => target.emit("speak", "first phrase"), 300);
+          setTimeout(() => target.emit("speak", "second phrase"), 1600);
+        },
+        { capture: true, captureOptions: { initialTimeout: 5000 } },
+      );
+
+      expect(capture.spokenPhrase).toBe("first phrase");
+    });
+
+    it("should not apply initialTimeout when a phrase was spoken during the action", async () => {
+      let actionDone = 0;
+
+      const capture = await client.enqueueAndTap(
+        async () => {
+          client.emit("speak", "phrase");
+          actionDone = Date.now();
+        },
+        { capture: true, captureOptions: { initialTimeout: 2500 } },
+      );
+
+      expect(capture.spokenPhrase).toBe("phrase");
+      expect(Date.now() - actionDone).toBeLessThan(2000);
+    }, 15_000);
+
+    it("should wait for the initialTimeout in the default 'initial' capture mode", async () => {
+      const capture = await client.enqueueAndTap(
+        speakAfter(1300, "late phrase"),
+        { capture: "initial", captureOptions: { initialTimeout: 2000 } },
+      );
+
+      expect(capture.spokenPhrase).toBe("late phrase");
+    }, 15_000);
+
+    it("should return after initialTimeout when nothing is spoken in 'initial' capture mode", async () => {
+      const start = Date.now();
+
+      const capture = await client.enqueueAndTap(async () => undefined, {
+        capture: "initial",
+        captureOptions: { initialTimeout: 1500 },
+      });
+
+      expect(capture.spokenPhrase).toBe("");
+      expect(Date.now() - start).toBeLessThan(4500);
+    }, 15_000);
+
+    it("should not wait when capture is false", async () => {
+      const start = Date.now();
+
+      await client.enqueueAndTap(async () => undefined, {
+        capture: false,
+        captureOptions: { initialTimeout: 5000 },
+      });
+
+      expect(Date.now() - start).toBeLessThan(2000);
+    }, 15_000);
   });
 });
