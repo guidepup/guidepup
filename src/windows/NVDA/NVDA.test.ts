@@ -155,6 +155,16 @@ describe("NVDA", () => {
 
         expect(start).toHaveBeenCalled();
       });
+
+      it("should pass captureOptions on to the client", async () => {
+        const captureOptions = { initialTimeout: 5000 };
+
+        await nvda.start({ captureOptions });
+
+        expect(NVDAClientStub.connect).toHaveBeenCalledWith(
+          expect.objectContaining({ captureOptions }),
+        );
+      });
     });
 
     describe("when NVDA is already running", () => {

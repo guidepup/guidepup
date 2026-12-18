@@ -42,9 +42,14 @@ const manifest = require("../../../manifest.json");
 
 const debug = base.extend("NVDA");
 
-type CaptureCommandOptions = Prettify<Pick<CommandOptions, "capture">>;
+type CaptureCommandOptions = Prettify<
+  Pick<CommandOptions, "capture" | "captureOptions">
+>;
 type CaptureStartOptions = Prettify<
-  Pick<StartOptions, "capture" | "settings" | "restoreUserScreenReader">
+  Pick<
+    StartOptions,
+    "capture" | "captureOptions" | "settings" | "restoreUserScreenReader"
+  >
 >;
 
 /**
@@ -346,6 +351,10 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
    * first "page" of output, but not any subsequent content. To enable full
    * capture set `{ capture: true }`, or to disable capture set
    * `{ capture: false }`.
+   *
+   * Note: By default commands wait up to 1000ms for their first spoken phrase. If NVDA is
+   * slow to respond, you can set a longer wait, for example
+   * `{ captureOptions: { initialTimeout: 5000 } }`.
    *
    * Note: Only one NVDA instance can run at a time. If an NVDA instance that
    * Guidepup did not start is running, such as your installed NVDA, `start()`

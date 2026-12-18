@@ -12,6 +12,11 @@ export interface CommandOptions {
   capture?: true | false | "initial";
 
   /**
+   * Options for how screen reader output is captured. Supported by NVDA.
+   */
+  captureOptions?: CaptureOptions;
+
+  /**
    * Number of times to retry.
    */
   retries?: number;
@@ -20,4 +25,18 @@ export interface CommandOptions {
    * How long to wait until the command times out in ms.
    */
   timeout?: number;
+}
+
+export interface CaptureOptions {
+  /**
+   * How long to wait in ms for the first spoken phrase after a command, while
+   * no phrase has been spoken yet. Once a phrase is spoken, capture continues
+   * until 1000ms pass with no further phrase.
+   *
+   * A command that produces no speech takes this long to return, so a large
+   * value slows down every silent command.
+   *
+   * Default is `1000`.
+   */
+  initialTimeout?: number;
 }
