@@ -352,10 +352,9 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
    * capture set `{ capture: true }`, or to disable capture set
    * `{ capture: false }`.
    *
-   * Note: A command waits 1000 ms for its first spoken phrase. Where NVDA can
-   * be slow to respond, set a longer wait for every command, for example
-   * `{ captureOptions: { initialTimeout: 5000 } }`. A command that produces
-   * no speech then takes that long to return.
+   * Note: By default commands wait up to 1000ms for their first spoken phrase. If NVDA is
+   * slow to respond, you can set a longer wait, for example
+   * `{ captureOptions: { initialTimeout: 5000 } }`.
    *
    * Note: Only one NVDA instance can run at a time. If an NVDA instance that
    * Guidepup did not start is running, such as your installed NVDA, `start()`
