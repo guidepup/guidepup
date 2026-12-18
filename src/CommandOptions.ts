@@ -13,9 +13,6 @@ export interface CommandOptions {
 
   /**
    * Options for how screen reader output is captured. Supported by NVDA.
-   *
-   * Set on `start()` to change the default for every command, or on a single
-   * command to override it for that command.
    */
   captureOptions?: CaptureOptions;
 
