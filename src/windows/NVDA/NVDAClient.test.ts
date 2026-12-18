@@ -817,8 +817,6 @@ describe("NVDAClient", () => {
   });
 
   describe("when waiting for the first spoken phrase", () => {
-    // Bind the client now: a timer that outlives its test must not speak on the
-    // next test's client.
     const speakAfter = (ms: number, phrase: string) => {
       const target = client;
 
