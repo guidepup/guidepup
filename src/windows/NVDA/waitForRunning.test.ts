@@ -1,31 +1,32 @@
 import { DEFAULT_RUNNING_TIMEOUT } from "../../constants";
 import { ERR_NVDA_RUNNING_TIMEOUT } from "../errors";
-import { isRunning } from "./isRunning";
 import { waitForCondition } from "../../waitForCondition";
 import { waitForRunning } from "./waitForRunning";
 
-jest.mock("./isRunning", () => ({
-  isRunning: jest.fn(),
-}));
 jest.mock("../../waitForCondition", () => ({
   waitForCondition: jest.fn(),
 }));
 
 describe("waitForRunning", () => {
+  const relayStub = { isConnected: jest.fn() };
+
   beforeEach(async () => {
-    await waitForRunning();
+    jest.clearAllMocks();
+
+    await waitForRunning(relayStub);
   });
 
-  it("should wait for the condition of NVDA running with a 30s timeout", () => {
+  it("should wait for NVDA to join the relay with a 30s timeout", () => {
     expect(waitForCondition).toHaveBeenCalledWith(expect.any(Function), {
       pollTimeout: DEFAULT_RUNNING_TIMEOUT,
       timeoutErrorMessage: ERR_NVDA_RUNNING_TIMEOUT,
     });
 
+    relayStub.isConnected.mockReturnValue(true);
+
     const condition = jest.mocked(waitForCondition).mock.calls[0][0];
 
-    condition();
-
-    expect(isRunning).toHaveBeenCalled();
+    expect(condition()).toBe(true);
+    expect(relayStub.isConnected).toHaveBeenCalled();
   });
 });

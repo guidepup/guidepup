@@ -1,12 +1,19 @@
 import { type ChildProcess, spawn } from "node:child_process";
+import { deleteGuidepupNVDAPid, writeGuidepupNVDAPid } from "./guidepupNVDAPid";
 import { ERR_NVDA_CANNOT_BE_STARTED, ERR_NVDA_NOT_INSTALLED } from "../errors";
 import { getGuidepupNVDAInstallationPath } from "./getGuidepupNVDAInstallationPath";
+import type { NVDARelay } from "./NVDARelay";
 import { resolveSessionUserConfigPath } from "./config";
 import { waitForRunning } from "./waitForRunning";
 
 const MAX_START_ATTEMPTS = 2;
 
-export async function start(): Promise<void> {
+/**
+ * Start Guidepup's NVDA and wait until it has joined the relay.
+ */
+export async function start(
+  relay: Pick<NVDARelay, "isConnected">,
+): Promise<void> {
   const executablePath = getGuidepupNVDAInstallationPath();
 
   if (!executablePath) {
@@ -41,8 +48,10 @@ export async function start(): Promise<void> {
 
     nvdaProcess.once("error", onSpawnError);
 
+    writeGuidepupNVDAPid(nvdaProcess.pid);
+
     try {
-      await Promise.race([waitForRunning(), spawnError]);
+      await Promise.race([waitForRunning(relay), spawnError]);
 
       break;
     } catch (cause) {
@@ -51,6 +60,8 @@ export async function start(): Promise<void> {
       } catch {
         // swallow
       }
+
+      deleteGuidepupNVDAPid();
 
       if (attempt === MAX_START_ATTEMPTS - 1) {
         throw new Error(ERR_NVDA_CANNOT_BE_STARTED, {

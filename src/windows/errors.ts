@@ -7,6 +7,9 @@ export const ERR_NVDA_ALREADY_RUNNING = "NVDA is already running";
 export const ERR_NVDA_NOT_RUNNING = "NVDA is not running";
 export const ERR_NVDA_CANNOT_BE_STARTED = "NVDA cannot be started";
 export const ERR_NVDA_CANNOT_CONNECT = "Cannot connect to NVDA";
+export const ERR_NVDA_RELAY_PORT_IN_USE =
+  "Cannot start the NVDA relay: port 6837 on 127.0.0.1 is in use. Another Guidepup NVDA session may be running.";
+export const ERR_NVDA_RELAY_CANNOT_LISTEN = "Cannot start the NVDA relay";
 export const ERR_NVDA_QUIT = "NVDA cannot be quit";
 export const ERR_NVDA_QUIT_TIMEOUT =
   "Timed out waiting for NVDA to quit (an NVDA dialog may be open)";

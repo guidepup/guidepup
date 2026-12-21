@@ -10,14 +10,17 @@ import {
   type NavigationMethod,
 } from "../../navigateUntil";
 import { delay } from "../../delay";
+import { generateRelayCredentials } from "./generateRelayCredentials";
 import { getUserNVDAInstallationPath } from "./getUserNVDAInstallationPath";
 import { isAnyNVDARunning } from "./isAnyNVDARunning";
+import { isGuidepupNVDARunning } from "./guidepupNVDAPid";
 import { isNVDAInstalled } from "./isNVDAInstalled";
-import { isRunning } from "./isRunning";
 import { isWindows } from "../isWindows";
 import { NVDA } from "./NVDA";
 import { NVDAClient } from "./NVDAClient";
+import { NVDARelay } from "./NVDARelay";
 import { quit } from "./quit";
+import { setConfig } from "./config";
 import { start } from "./start";
 import { startUserNVDA } from "./startUserNVDA";
 
@@ -61,8 +64,14 @@ jest.mock("./start", () => ({
 jest.mock("../../navigateUntil", () => ({
   navigateUntil: jest.fn(),
 }));
-jest.mock("./isRunning", () => ({
-  isRunning: jest.fn(),
+jest.mock("./guidepupNVDAPid", () => ({
+  isGuidepupNVDARunning: jest.fn(),
+}));
+jest.mock("./NVDARelay", () => ({
+  NVDARelay: jest.fn(),
+}));
+jest.mock("./generateRelayCredentials", () => ({
+  generateRelayCredentials: jest.fn(),
 }));
 jest.mock("./isAnyNVDARunning", () => ({
   isAnyNVDARunning: jest.fn(),
@@ -85,6 +94,18 @@ const NVDAClientStub = {
   clearSpokenPhraseLog: jest.fn(),
 } as unknown as NVDAClient;
 
+const mockCredentials = {
+  cert: "test-cert",
+  key: "test-key",
+  fingerprint: "test-fingerprint",
+};
+
+const NVDARelayStub = {
+  key: "test-relay-key",
+  listen: jest.fn(),
+  close: jest.fn(),
+} as unknown as NVDARelay;
+
 describe("NVDA", () => {
   let nvda: NVDA;
 
@@ -95,7 +116,10 @@ describe("NVDA", () => {
     jest.mocked(isNVDAInstalled).mockReturnValue(true);
     jest.mocked(NVDAClientStub.connect).mockResolvedValue(undefined);
     jest.mocked(NVDAClient).mockImplementation(() => NVDAClientStub);
-    jest.mocked(isRunning).mockResolvedValue(false);
+    jest.mocked(isGuidepupNVDARunning).mockResolvedValue(false);
+    jest.mocked(generateRelayCredentials).mockReturnValue(mockCredentials);
+    jest.mocked(NVDARelayStub.listen).mockResolvedValue(undefined);
+    jest.mocked(NVDARelay).mockImplementation(() => NVDARelayStub);
     jest.mocked(isAnyNVDARunning).mockResolvedValue(false);
     jest.mocked(getUserNVDAInstallationPath).mockReturnValue(mockInstalledPath);
     jest.mocked(startUserNVDA).mockResolvedValue(undefined);
@@ -190,6 +214,105 @@ describe("NVDA", () => {
         );
       });
     });
+
+    describe("when NVDA starts", () => {
+      const userSettings = { speech: { rate: 50 } };
+
+      beforeEach(async () => {
+        await nvda.start({ settings: userSettings });
+      });
+
+      it("should create the relay with credentials made for this session", () => {
+        expect(NVDARelay).toHaveBeenCalledWith(mockCredentials);
+      });
+
+      it("should listen on the relay before NVDA starts", () => {
+        expect(
+          jest.mocked(NVDARelayStub.listen).mock.invocationCallOrder[0],
+        ).toBeLessThan(jest.mocked(start).mock.invocationCallOrder[0]);
+      });
+
+      it("should point NVDA at the relay after the user's settings, so they cannot override it", () => {
+        expect(setConfig).toHaveBeenNthCalledWith(1, userSettings);
+        expect(setConfig).toHaveBeenNthCalledWith(2, {
+          remote: {
+            enabled: true,
+            controlServer: {
+              autoconnect: true,
+              selfHosted: false,
+              connectionMode: 0,
+              host: "127.0.0.1:6837",
+              port: 6837,
+              key: "test-relay-key",
+            },
+            trustedCertificates: {
+              "127.0.0.1": "test-fingerprint",
+            },
+          },
+        });
+        expect(
+          jest.mocked(setConfig).mock.invocationCallOrder[1],
+        ).toBeLessThan(jest.mocked(start).mock.invocationCallOrder[0]);
+      });
+
+      it("should wait for NVDA on the relay", () => {
+        expect(start).toHaveBeenCalledWith(NVDARelayStub);
+        expect(NVDAClient).toHaveBeenCalledWith(NVDARelayStub);
+      });
+
+      it("should close the relay on stop, after quitting NVDA", async () => {
+        await nvda.stop();
+
+        expect(NVDARelayStub.close).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(quit).mock.invocationCallOrder[0]).toBeLessThan(
+          jest.mocked(NVDARelayStub.close).mock.invocationCallOrder[0],
+        );
+      });
+    });
+
+    describe("when the relay cannot listen", () => {
+      const mockListenError = new Error("test-listen-error");
+
+      let error: Error;
+
+      beforeEach(async () => {
+        jest.mocked(NVDARelayStub.listen).mockRejectedValue(mockListenError);
+
+        try {
+          await nvda.start();
+        } catch (e) {
+          error = e;
+        }
+      });
+
+      it("should throw a wrapped error", () => {
+        expect(error.message).toBe(ERR_NVDA_CANNOT_BE_STARTED);
+        expect(error.cause).toBe(mockListenError);
+      });
+
+      it("should not start NVDA", () => {
+        expect(start).not.toHaveBeenCalled();
+      });
+
+      it("should close the relay", () => {
+        expect(NVDARelayStub.close).toHaveBeenCalled();
+      });
+    });
+
+    describe("when the relay credentials cannot be made", () => {
+      beforeEach(() => {
+        jest.mocked(generateRelayCredentials).mockImplementation(() => {
+          throw new Error("test-credentials-error");
+        });
+      });
+
+      it("should throw without creating a relay or starting NVDA", async () => {
+        await expect(nvda.start()).rejects.toThrow(ERR_NVDA_CANNOT_BE_STARTED);
+
+        expect(NVDARelay).not.toHaveBeenCalled();
+        expect(start).not.toHaveBeenCalled();
+      });
+    });
   });
 
   describe("stop", () => {
@@ -254,6 +377,10 @@ describe("NVDA", () => {
         expect(error).toBe(mockQuitError);
       });
 
+      it("should still close the relay, so it cannot keep the process running", () => {
+        expect(NVDARelayStub.close).toHaveBeenCalledTimes(1);
+      });
+
       it("should allow stop to be retried", async () => {
         await expect(nvda.stop()).resolves.toBeUndefined();
 
@@ -289,7 +416,7 @@ describe("NVDA", () => {
 
     describe("when a Guidepup NVDA from an earlier run is running", () => {
       beforeEach(async () => {
-        jest.mocked(isRunning).mockResolvedValue(true);
+        jest.mocked(isGuidepupNVDARunning).mockResolvedValue(true);
 
         await nvda.start();
       });

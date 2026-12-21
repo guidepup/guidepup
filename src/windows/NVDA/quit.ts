@@ -4,6 +4,7 @@ import {
   ERR_NVDA_QUIT_TIMEOUT,
 } from "../errors";
 import { DEFAULT_RUNNING_TIMEOUT } from "../../constants";
+import { deleteGuidepupNVDAPid } from "./guidepupNVDAPid";
 import { getGuidepupNVDAInstallationPath } from "./getGuidepupNVDAInstallationPath";
 import { spawnSync } from "child_process";
 
@@ -34,4 +35,6 @@ export function quit(): void {
       cause: result.error,
     });
   }
+
+  deleteGuidepupNVDAPid();
 }

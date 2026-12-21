@@ -1,32 +1,19 @@
-import { connect, TLSSocket } from "node:tls";
-import { dirname, join } from "node:path";
-import {
-  ERR_NVDA_CANNOT_CONNECT,
-  ERR_NVDA_NOT_INSTALLED,
-  ERR_NVDA_NOT_RUNNING,
-} from "../errors";
-import { existsSync, readFileSync } from "node:fs";
-import { NVDA_HOST, NVDA_PORT } from "./constants";
 import type { Capture } from "../../Capture";
 import { CommandOptions } from "../../CommandOptions";
 import { DEFAULT_CAPTURE } from "../../constants";
 import { delay } from "../../delay";
+import { ERR_NVDA_NOT_RUNNING } from "../errors";
 import { EventEmitter } from "node:events";
-import { getGuidepupNVDAInstallationPath } from "./getGuidepupNVDAInstallationPath";
 import { KeyCodeCommand } from "../KeyCodeCommand";
 import { keyCodeCommands } from "./keyCodeCommands";
+import type { NVDARelay } from "./NVDARelay";
+import type { TLSSocket } from "node:tls";
 
-const CHANNEL_JOINED = "channel_joined";
 const CANCEL = "cancel";
 const SPEAK = "speak";
 
 interface NVDABaseMessage extends Record<string, unknown> {
   type: string;
-}
-
-interface NVDAChannelJoinedMessage extends NVDABaseMessage {
-  type: typeof CHANNEL_JOINED;
-  user_id: number;
 }
 
 interface NVDACancelMessage extends NVDABaseMessage {
@@ -39,28 +26,10 @@ interface NVDASpeakMessage extends NVDABaseMessage {
   priority: number;
 }
 
-const connectionMessage = JSON.stringify({
-  type: "join",
-  connection_type: "master",
-  channel: "guidepup",
-});
-
-const protocolMessage = JSON.stringify({
-  type: "protocol_version",
-  version: 2,
-});
-
-const POLL_INTERVAL = 500;
-const MAX_CONSECUTIVE_CONNECTION_FAILURES = 20;
+const CONNECT_TIMEOUT = 10_000;
 const CANCEL_DEBOUNCE_TIMEOUT = 250;
 const CANCEL_NOT_FIRE_TIMEOUT = 1000;
 const SPEAK_DEBOUNCE_TIMEOUT = 1000;
-
-const isChannelJoinedMessage = (
-  message: NVDABaseMessage,
-): message is NVDAChannelJoinedMessage => {
-  return message.type === CHANNEL_JOINED;
-};
 
 const isCancelMessage = (
   message: NVDABaseMessage,
@@ -90,9 +59,18 @@ export class NVDAClient extends EventEmitter {
   #stopped = false;
   #socket: TLSSocket = null;
   #spokenPhrases = [];
-  #consecutiveConnectionFailures = 0;
   #capture: CommandOptions["capture"];
   #captureOptions: CommandOptions["captureOptions"];
+  #relay: Pick<NVDARelay, "waitForNVDA">;
+
+  /**
+   * @param {object} relay The relay that Guidepup's NVDA joins.
+   */
+  constructor(relay: Pick<NVDARelay, "waitForNVDA">) {
+    super();
+
+    this.#relay = relay;
+  }
 
   /**
    * Get the log of all spoken phrases for this NVDA connection.
@@ -115,158 +93,79 @@ export class NVDAClient extends EventEmitter {
   }
 
   /**
-   * Connect to a NVDA instance.
+   * Connect to Guidepup's NVDA. Resolves once NVDA has joined the relay.
    */
   async connect(options?: ActionOptions): Promise<void> {
-    const executablePath = getGuidepupNVDAInstallationPath();
+    const socket = await this.#relay.waitForNVDA(CONNECT_TIMEOUT);
 
-    if (!executablePath) {
-      throw new Error(ERR_NVDA_NOT_INSTALLED);
-    }
+    this.#capture = options?.capture ?? DEFAULT_CAPTURE;
+    this.#captureOptions = options?.captureOptions;
+    this.#socket = socket;
 
-    const caPath = join(
-      dirname(executablePath),
-      "userConfig",
-      "remoteAccess",
-      "localRelay",
-      "NvdaRemoteRelay.pem",
-    );
+    socket.setEncoding("utf8");
 
-    const legacyCaPath = join(
-      dirname(executablePath),
-      "userConfig",
-      "addons",
-      "remote",
-      "globalPlugins",
-      "remoteClient",
-      "server.pem",
-    );
+    socket.on("error", () => {
+      if (this.#socket === socket) {
+        this.disconnect();
+      }
+    });
 
-    const caFile = existsSync(caPath) ? caPath : legacyCaPath;
+    let buffer = "";
 
-    let ca: Buffer;
+    socket.on("data", (data: string) => {
+      buffer += data;
 
-    try {
-      ca = readFileSync(caFile);
-    } catch {
-      throw new Error(ERR_NVDA_NOT_INSTALLED);
-    }
+      let newlineIndex: number;
 
-    return await new Promise<void>((resolve, reject) =>
-      this.#connect(
-        ca,
-        options?.capture,
-        options?.captureOptions,
-        resolve,
-        reject,
-      ),
-    );
+      while ((newlineIndex = buffer.indexOf("\n")) >= 0) {
+        const line = buffer.slice(0, newlineIndex);
+
+        buffer = buffer.slice(newlineIndex + 1);
+
+        this.#handleMessage(line);
+      }
+    });
+
+    // The relay hands the socket over paused.
+    socket.resume();
   }
 
-  async #connect(
-    ca: Buffer,
-    capture: CommandOptions["capture"] = DEFAULT_CAPTURE,
-    captureOptions: CommandOptions["captureOptions"],
-    onSuccess?: () => void,
-    onError?: (error: Error) => void,
-  ): Promise<void> {
-    let onSuccessCalled = false;
+  #handleMessage(line: string): void {
+    if (!line.trim().length) {
+      return;
+    }
 
-    const onReady = () => {
-      this.#consecutiveConnectionFailures = 0;
-      this.#capture = capture;
-      this.#captureOptions = captureOptions;
+    let parsedData: NVDABaseMessage;
 
-      onSuccessCalled = true;
-      onSuccess?.();
-    };
+    try {
+      parsedData = JSON.parse(line);
+    } catch {
+      return;
+    }
 
-    this.#socket = connect(
-      NVDA_PORT,
-      NVDA_HOST,
-      {
-        ca: [ca],
-        checkServerIdentity: () => null,
-      },
-      async () => {
-        this.once(CHANNEL_JOINED, onReady);
+    if (isCancelMessage(parsedData)) {
+      this.emit(CANCEL);
 
-        await this.#send(connectionMessage);
-        await this.#send(protocolMessage);
-      },
-    );
+      return;
+    }
 
-    this.#socket.setEncoding("utf8");
+    if (!isSpeakMessage(parsedData)) {
+      return;
+    }
 
-    this.#socket.on("error", (cause) => {
-      this.off(CHANNEL_JOINED, onReady);
-      this.disconnect();
+    const spokenPhraseParts: string[] = [];
 
-      if (onSuccessCalled) {
-        return;
+    for (const spokenPhrasePart of parsedData.sequence) {
+      if (typeof spokenPhrasePart !== "string") {
+        continue;
       }
 
-      this.#consecutiveConnectionFailures++;
+      spokenPhraseParts.push(spokenPhrasePart.trim().replaceAll(/\s\s+/g, " "));
+    }
 
-      if (
-        this.#consecutiveConnectionFailures <
-        MAX_CONSECUTIVE_CONNECTION_FAILURES
-      ) {
-        setTimeout(() => {
-          this.#connect(ca, capture, captureOptions, onSuccess, onError);
-        }, POLL_INTERVAL);
+    const spokenPhrase = spokenPhraseParts.join(", ");
 
-        return;
-      }
-
-      onError(new Error(ERR_NVDA_CANNOT_CONNECT, { cause }));
-    });
-
-    this.#socket.on("data", (data: string) => {
-      if (!data.trim().length) {
-        return;
-      }
-
-      let parsedData: NVDABaseMessage;
-
-      try {
-        parsedData = JSON.parse(data);
-      } catch {
-        return;
-      }
-
-      if (isChannelJoinedMessage(parsedData)) {
-        this.emit(CHANNEL_JOINED);
-
-        return;
-      }
-
-      if (isCancelMessage(parsedData)) {
-        this.emit(CANCEL);
-
-        return;
-      }
-
-      if (!isSpeakMessage(parsedData)) {
-        return;
-      }
-
-      const spokenPhraseParts: string[] = [];
-
-      for (const spokenPhrasePart of parsedData.sequence) {
-        if (typeof spokenPhrasePart !== "string") {
-          continue;
-        }
-
-        spokenPhraseParts.push(
-          spokenPhrasePart.trim().replaceAll(/\s\s+/g, " "),
-        );
-      }
-
-      const spokenPhrase = spokenPhraseParts.join(", ");
-
-      this.emit(SPEAK, spokenPhrase);
-    });
+    this.emit(SPEAK, spokenPhrase);
   }
 
   /**

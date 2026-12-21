@@ -13,22 +13,25 @@ import {
   ERR_NVDA_NOT_RUNNING,
   ERR_NVDA_NOT_SUPPORTED,
 } from "../errors";
+import { NVDA_HOST, NVDA_PORT } from "./constants";
 import { base } from "../../debug";
 import { BaseScreenReader } from "../../BaseScreenReader";
 import type { Capture } from "../../Capture";
 import type { ClickOptions } from "../../ClickOptions";
 import type { CommandOptions } from "../../CommandOptions";
+import { generateRelayCredentials } from "./generateRelayCredentials";
 import { getUserNVDAInstallationPath } from "./getUserNVDAInstallationPath";
 import { isAnyNVDARunning } from "./isAnyNVDARunning";
 import type { IScreenReader } from "../../IScreenReader";
+import { isGuidepupNVDARunning } from "./guidepupNVDAPid";
 import { isNVDAInstalled } from "./isNVDAInstalled";
-import { isRunning } from "./isRunning";
 import { isWindows } from "../isWindows";
 import type { KeyCodeCommand } from "../KeyCodeCommand";
 import { keyCodeCommands } from "./keyCodeCommands";
 import { KeyCodes } from "../KeyCodes";
 import { Modifiers } from "../Modifiers";
 import { NVDAClient } from "./NVDAClient";
+import { NVDARelay } from "./NVDARelay";
 import { parseKey } from "../../parseKey";
 import type { Prettify } from "../../typeHelpers";
 import { quit } from "./quit";
@@ -45,6 +48,38 @@ const debug = base.extend("NVDA");
 type CaptureCommandOptions = Prettify<
   Pick<CommandOptions, "capture" | "captureOptions">
 >;
+
+/**
+ * NVDA Remote Access settings for Guidepup's NVDA.
+ *
+ * NVDA connects as a client to the relay that Guidepup hosts on loopback,
+ * with the relay's random key. NVDA accepts the relay only if its certificate
+ * has this fingerprint, and the certificate and its private key are made for
+ * this session and kept in memory. So a process that takes the port, for
+ * example after Guidepup's process was killed and NVDA tries to reconnect,
+ * cannot pass as the relay. NVDA does not host a relay itself: a self-hosted
+ * NVDA relay listens on every network interface.
+ *
+ * Written after the user's settings, so that they cannot be overridden.
+ */
+const getRemoteAccessConfig = (key: string, fingerprint: string) => ({
+  remote: {
+    enabled: true,
+    controlServer: {
+      autoconnect: true,
+      selfHosted: false,
+      // 0: connect as the controlled computer (follower).
+      connectionMode: 0,
+      host: `${NVDA_HOST}:${NVDA_PORT}`,
+      port: NVDA_PORT,
+      key,
+    },
+    trustedCertificates: {
+      [NVDA_HOST]: fingerprint,
+    },
+  },
+});
+
 type CaptureStartOptions = Prettify<
   Pick<
     StartOptions,
@@ -59,7 +94,12 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
   /**
    * NVDA client.
    */
-  #client: NVDAClient;
+  #client!: NVDAClient;
+
+  /**
+   * The loopback relay that Guidepup's NVDA joins.
+   */
+  #relay: NVDARelay | null = null;
 
   /**
    * NVDA running status.
@@ -86,8 +126,10 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
    * one Guidepup started, such as the user's installed NVDA, remember its path
    * so it can be started again on stop.
    */
-  #quitRunningNVDA = async (restoreUserScreenReader: boolean): Promise<void> => {
-    if (await isRunning()) {
+  #quitRunningNVDA = async (
+    restoreUserScreenReader: boolean,
+  ): Promise<void> => {
+    if (await isGuidepupNVDARunning()) {
       // A Guidepup NVDA left over from an earlier run.
       quit();
 
@@ -161,6 +203,8 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
       // Best effort only.
     }
 
+    this.#closeRelay();
+
     try {
       deleteGuidepupConfig();
     } catch {
@@ -172,6 +216,14 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
     this.#started = false;
     this.#starting = false;
     this.#stopping = false;
+  };
+
+  /**
+   * Stop the relay and close its connections.
+   */
+  #closeRelay = (): void => {
+    this.#relay?.close();
+    this.#relay = null;
   };
 
   /**
@@ -387,9 +439,21 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
         setConfig(options.settings);
       }
 
-      await start();
+      const relayCredentials = generateRelayCredentials();
 
-      this.#client = new NVDAClient();
+      this.#relay = new NVDARelay(relayCredentials);
+      await this.#relay.listen();
+
+      const remoteAccessConfig = getRemoteAccessConfig(
+        this.#relay.key,
+        relayCredentials.fingerprint,
+      );
+
+      setConfig(remoteAccessConfig);
+
+      await start(this.#relay);
+
+      this.#client = new NVDAClient(this.#relay);
       await this.#client.connect(options);
 
       this.#started = true;
@@ -435,7 +499,12 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
 
       this.#client = null;
 
-      quit();
+      try {
+        quit();
+      } finally {
+        this.#closeRelay();
+      }
+
       deleteGuidepupConfig();
       removeTeardownHandler(this.#teardownHandler);
 

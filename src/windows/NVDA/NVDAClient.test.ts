@@ -1,103 +1,109 @@
-import { createServer, Server, TLSSocket } from "tls";
-import { dirname, join } from "path";
-import { ERR_NVDA_CANNOT_CONNECT, ERR_NVDA_NOT_INSTALLED } from "../errors";
-import { existsSync, readFileSync } from "fs";
-import { NVDA_HOST, NVDA_PORT } from "./constants";
-import { getGuidepupNVDAInstallationPath } from "./getGuidepupNVDAInstallationPath";
+import { connect, createServer, Server, TLSSocket } from "tls";
+import { AddressInfo } from "net";
+import { ERR_NVDA_CANNOT_CONNECT } from "../errors";
 import { Key } from "../Key";
 import { Modifiers } from "../Modifiers";
 import { NVDAClient } from "./NVDAClient";
 import { readKey } from "../../../test/fixtures";
 
 const nvdaDataHandlerStub = jest.fn();
-const installationPathDummy = "test-installation-path";
 
-jest.mock("./getGuidepupNVDAInstallationPath", () => ({
-  getGuidepupNVDAInstallationPath: jest.fn(),
-}));
-jest.mock("fs", () => ({
-  existsSync: jest.fn(),
-  readFileSync: jest.fn(),
-}));
+interface SocketPair {
+  server: Server;
+  /**
+   * Plays Guidepup's NVDA.
+   */
+  nvdaSocket: TLSSocket;
+  /**
+   * The socket the relay hands to the client: paused, as the relay does.
+   */
+  relaySocket: TLSSocket;
+}
+
+/**
+ * A connected TLS socket pair on an ephemeral loopback port, standing in for
+ * NVDA's connection to the relay after it has joined.
+ */
+async function createSocketPair(): Promise<SocketPair> {
+  let resolveNvdaSocket: (socket: TLSSocket) => void;
+
+  const nvdaSocketPromise = new Promise<TLSSocket>((resolve) => {
+    resolveNvdaSocket = resolve;
+  });
+
+  const server = createServer(
+    {
+      key: readKey("server.key"),
+      cert: readKey("server.cert"),
+    },
+    (socket) => {
+      socket.setEncoding("utf8");
+      socket.on("data", nvdaDataHandlerStub);
+      socket.on("error", () => {});
+      resolveNvdaSocket(socket);
+    },
+  );
+
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+
+  const relaySocket = await new Promise<TLSSocket>((resolve) => {
+    const socket = connect(
+      {
+        port: (server.address() as AddressInfo).port,
+        host: "127.0.0.1",
+        rejectUnauthorized: false,
+      },
+      () => resolve(socket),
+    );
+  });
+
+  relaySocket.pause();
+
+  return { server, nvdaSocket: await nvdaSocketPromise, relaySocket };
+}
+
+const closeSocketPair = ({ server, nvdaSocket, relaySocket }: SocketPair) => {
+  relaySocket.destroy();
+  nvdaSocket.destroy();
+  server.close();
+};
 
 describe("NVDAClient", () => {
+  const relayStub = { waitForNVDA: jest.fn() };
   let client: NVDAClient;
 
   beforeEach(() => {
     jest.clearAllMocks();
 
-    jest.mocked(getGuidepupNVDAInstallationPath).mockReturnValue(installationPathDummy);
-
-    jest.mocked(existsSync).mockReturnValue(true);
-
-    jest.mocked(readFileSync).mockImplementation((path, ...args) => {
-      if (
-        path ===
-        join(
-          dirname(installationPathDummy),
-          "userConfig",
-          "remoteAccess",
-          "localRelay",
-          "NvdaRemoteRelay.pem",
-        )
-      ) {
-        return readKey("server.pem");
-      } else if (
-        path ===
-        join(
-          dirname(installationPathDummy),
-          "userConfig",
-          "addons",
-          "remote",
-          "globalPlugins",
-          "remoteClient",
-          "server.pem",
-        )
-      ) {
-        return readKey("server.pem");
-      }
-
-      return jest.requireActual("fs").readFileSync(path, ...args);
-    });
-
-    client = new NVDAClient();
+    client = new NVDAClient(relayStub);
   });
 
-  it("should get the NVDA installation path so it can find the server CA", async () => {
-    try {
-      await client.connect();
-    } catch {
-      // swallow;
-    }
-
-    expect(getGuidepupNVDAInstallationPath).toHaveBeenCalled();
-  }, 15_000);
-
-  describe("when NVDA is not installed", () => {
+  describe("when NVDA does not join the relay", () => {
     beforeEach(() => {
-      jest.mocked(getGuidepupNVDAInstallationPath).mockReturnValue(null);
+      relayStub.waitForNVDA.mockRejectedValue(
+        new Error(ERR_NVDA_CANNOT_CONNECT),
+      );
     });
 
-    it("should reject with a 'not installed' error", async () => {
-      await expect(client.connect()).rejects.toThrow(ERR_NVDA_NOT_INSTALLED);
-    });
-  });
-
-  describe("when NVDA is not running", () => {
     it("should reject with a 'cannot connect' error", async () => {
       await expect(client.connect()).rejects.toThrow(ERR_NVDA_CANNOT_CONNECT);
-    }, 15_000);
+    });
+
+    it("should wait up to 10 seconds for NVDA", async () => {
+      await client.connect().catch(() => {});
+
+      expect(relayStub.waitForNVDA).toHaveBeenCalledWith(10_000);
+    });
   });
 
-  describe("when NVDA is running", () => {
-    let nvdaServerFake: Server;
-    let clientSocket: TLSSocket;
+  describe("when NVDA has joined the relay", () => {
+    let pair: SocketPair;
 
     async function createServerDataPromise(expectedMessages: number) {
       let counter = 0;
 
       return await new Promise<void>((resolve) =>
-        clientSocket.on("data", () => {
+        pair.nvdaSocket.on("data", () => {
           if (++counter === expectedMessages) {
             resolve();
           }
@@ -105,81 +111,48 @@ describe("NVDAClient", () => {
       );
     }
 
+    const nextEvent = (event: string) =>
+      new Promise((resolve) => client.once(event, resolve));
+
     beforeEach(async () => {
-      const options = {
-        key: readKey("server.key"),
-        cert: readKey("server.cert"),
-        requestCert: false,
-      };
+      pair = await createSocketPair();
 
-      nvdaServerFake = createServer(options, (socket) => {
-        clientSocket = socket;
-        socket.setEncoding("utf8");
-        socket.on("data", nvdaDataHandlerStub);
-      });
-
-      await new Promise<void>((resolve) => {
-        nvdaServerFake.listen(NVDA_PORT, NVDA_HOST, () => {
-          resolve();
-        });
-      });
-
-      nvdaDataHandlerStub.mockImplementation((data) => {
-        const json = JSON.parse(data);
-
-        if (json.type === "join") {
-          clientSocket.write(
-            JSON.stringify({ type: "channel_joined", user_id: 1 }),
-          );
-        }
-      });
+      relayStub.waitForNVDA.mockResolvedValue(pair.relaySocket);
 
       await client.connect();
     });
 
-    afterEach(() => {
-      nvdaServerFake.close();
-      client.stop();
-      (clientSocket as unknown) = undefined;
+    afterEach(async () => {
+      await client.stop();
+      closeSocketPair(pair);
     });
 
-    it("should read the CA from the NVDA path", () => {
-      expect(readFileSync).toHaveBeenCalledWith(
-        join(
-          dirname(installationPathDummy),
-          "userConfig",
-          "remoteAccess",
-          "localRelay",
-          "NvdaRemoteRelay.pem",
-        ),
-      );
-    });
+    it("should not send a join message, because the relay has handled it", async () => {
+      const serverDataPromise = createServerDataPromise(2);
 
-    it("should send a connection message and a protocol message to NVDA", () => {
+      await client.sendKeyCode({
+        keyCode: new Key({ keyCode: 1, scanCode: 2, extended: false }),
+      });
+
+      await serverDataPromise;
+
       expect(nvdaDataHandlerStub).toHaveBeenNthCalledWith(
         1,
         JSON.stringify({
-          type: "join",
-          connection_type: "master",
-          channel: "guidepup",
-        }) + "\n",
-      );
-      expect(nvdaDataHandlerStub).toHaveBeenNthCalledWith(
-        2,
-        JSON.stringify({
-          type: "protocol_version",
-          version: 2,
+          scan_code: 2,
+          extended: false,
+          vk_code: 1,
+          pressed: true,
+          type: "key",
         }) + "\n",
       );
     });
 
     describe("when NVDA sends a cancel message", () => {
       it("should emit a cancel event", async () => {
-        const cancelEmittedPromise = new Promise((resolve) => {
-          client.on("cancel", resolve);
-        });
+        const cancelEmittedPromise = nextEvent("cancel");
 
-        clientSocket.write(JSON.stringify({ type: "cancel" }) + "\n");
+        pair.nvdaSocket.write(JSON.stringify({ type: "cancel" }) + "\n");
 
         await cancelEmittedPromise;
       });
@@ -187,11 +160,9 @@ describe("NVDAClient", () => {
 
     describe("when NVDA sends a speak message", () => {
       it("should emit a speak event with a sanitized spoken phrase string", async () => {
-        const speakEmittedPromise = new Promise((resolve) => {
-          client.on("speak", resolve);
-        });
+        const speakEmittedPromise = nextEvent("speak");
 
-        clientSocket.write(
+        pair.nvdaSocket.write(
           JSON.stringify({
             type: "speak",
             sequence: [null, 1, {}, "test", "  test  with   extra spaces  "],
@@ -202,6 +173,66 @@ describe("NVDAClient", () => {
         expect(await speakEmittedPromise).toEqual(
           "test, test with extra spaces",
         );
+      });
+    });
+
+    describe("when NVDA sends two messages in one write", () => {
+      it("should emit an event for each message", async () => {
+        const phrases: string[] = [];
+        const secondPhrase = new Promise<void>((resolve) => {
+          client.on("speak", (phrase: string) => {
+            phrases.push(phrase);
+
+            if (phrases.length === 2) {
+              resolve();
+            }
+          });
+        });
+
+        pair.nvdaSocket.write(
+          JSON.stringify({ type: "speak", sequence: ["one"] }) +
+            "\n" +
+            JSON.stringify({ type: "speak", sequence: ["two"] }) +
+            "\n",
+        );
+
+        await secondPhrase;
+
+        expect(phrases).toEqual(["one", "two"]);
+      });
+    });
+
+    describe("when NVDA sends one message in two writes", () => {
+      it("should emit one event for the whole message", async () => {
+        const speakEmittedPromise = nextEvent("speak");
+        const message = JSON.stringify({ type: "speak", sequence: ["split"] });
+
+        pair.nvdaSocket.write(message.slice(0, 10));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        pair.nvdaSocket.write(message.slice(10) + "\n");
+
+        expect(await speakEmittedPromise).toEqual("split");
+      });
+    });
+
+    describe("when NVDA sends lines that are not speech", () => {
+      it("should ignore empty lines, invalid JSON and other message types", async () => {
+        const speakHandler = jest.fn();
+
+        client.on("speak", speakHandler);
+
+        const speakEmittedPromise = nextEvent("speak");
+
+        pair.nvdaSocket.write(
+          "\n  \nnot json\n" +
+            JSON.stringify({ type: "tone", hz: 440 }) +
+            "\n" +
+            JSON.stringify({ type: "speak", sequence: ["after"] }) +
+            "\n",
+        );
+
+        expect(await speakEmittedPromise).toEqual("after");
+        expect(speakHandler).toHaveBeenCalledTimes(1);
       });
     });
 
@@ -453,44 +484,46 @@ describe("NVDAClient", () => {
     });
 
     describe("when captureOptions are passed to connect", () => {
-      beforeEach(async () => {
+      async function reconnect(initialTimeout: number) {
         client.disconnect();
+        closeSocketPair(pair);
+
+        pair = await createSocketPair();
+
+        relayStub.waitForNVDA.mockResolvedValue(pair.relaySocket);
 
         await client.connect({
           capture: true,
-          captureOptions: { initialTimeout: 500 },
+          captureOptions: { initialTimeout },
         });
+      }
+
+      beforeEach(async () => {
+        await reconnect(500);
       });
 
       it("should use their initialTimeout for each action", async () => {
-        const target = client;
         const capture = await client.enqueueAndTap(async () => {
-          setTimeout(() => target.emit("speak", "late phrase"), 800);
+          setTimeout(() => client.emit("speak", "late phrase"), 800);
         });
 
         expect(capture.spokenPhrase).toBe("");
       });
 
       it("should wait longer than the default when theirs is larger", async () => {
-        client.disconnect();
-        await client.connect({
-          capture: true,
-          captureOptions: { initialTimeout: 2000 },
-        });
+        await reconnect(2000);
 
-        const target = client;
         const capture = await client.enqueueAndTap(async () => {
-          setTimeout(() => target.emit("speak", "late phrase"), 1300);
+          setTimeout(() => client.emit("speak", "late phrase"), 1300);
         });
 
         expect(capture.spokenPhrase).toBe("late phrase");
       }, 15_000);
 
       it("should let an action's own initialTimeout override them", async () => {
-        const target = client;
         const capture = await client.enqueueAndTap(
           async () => {
-            setTimeout(() => target.emit("speak", "late phrase"), 800);
+            setTimeout(() => client.emit("speak", "late phrase"), 800);
           },
           { captureOptions: { initialTimeout: 1500 } },
         );
@@ -499,26 +532,28 @@ describe("NVDAClient", () => {
       });
 
       it("should keep them after reconnecting a destroyed socket", async () => {
-        let reconnections = 0;
-        nvdaServerFake.on("secureConnection", () => reconnections++);
+        const secondPair = await createSocketPair();
 
-        clientSocket.destroy();
-        await new Promise((resolve) => setTimeout(resolve, 200));
+        try {
+          relayStub.waitForNVDA.mockResolvedValue(secondPair.relaySocket);
 
-        const target = client;
-        const capture = await client.enqueueAndTap(async () => {
-          setTimeout(() => target.emit("speak", "late phrase"), 800);
-        });
+          pair.relaySocket.destroy();
 
-        expect(reconnections).toBe(1);
-        expect(capture.spokenPhrase).toBe("");
+          const capture = await client.enqueueAndTap(async () => {
+            setTimeout(() => client.emit("speak", "late phrase"), 800);
+          });
+
+          expect(relayStub.waitForNVDA).toHaveBeenCalledWith(10_000);
+          expect(capture.spokenPhrase).toBe("");
+        } finally {
+          closeSocketPair(secondPair);
+        }
       });
 
       it("should prefer a command's initialTimeout of 0 over theirs", async () => {
-        const target = client;
         const capture = await client.enqueueAndTap(
           async () => {
-            setTimeout(() => target.emit("speak", "late phrase"), 300);
+            setTimeout(() => client.emit("speak", "late phrase"), 300);
           },
           { captureOptions: { initialTimeout: 0 } },
         );
@@ -526,148 +561,95 @@ describe("NVDAClient", () => {
         expect(capture.spokenPhrase).toBe("");
       });
     });
-  });
 
-  describe("when an old version of NVDA is running", () => {
-    let nvdaServerFake: Server;
-    let clientSocket: TLSSocket;
+    describe("when the connection to NVDA fails", () => {
+      it("should drop the connection and send nothing", async () => {
+        pair.relaySocket.emit("error", new Error("test-error"));
 
-    beforeEach(async () => {
-      client?.stop().catch(() => {});
+        jest.clearAllMocks();
 
-      jest.mocked(existsSync).mockReturnValue(false);
+        await client.sendKeyCode({
+          keyCode: new Key({ keyCode: 1, scanCode: 2, extended: false }),
+        });
 
-      client = new NVDAClient();
+        expect(pair.relaySocket.destroyed).toBe(true);
+        expect(relayStub.waitForNVDA).not.toHaveBeenCalled();
+      });
+    });
 
-      const options = {
-        key: readKey("server.key"),
-        cert: readKey("server.cert"),
-        requestCert: false,
-      };
+    describe("when NVDA closes the connection and joins the relay again", () => {
+      let secondPair: SocketPair;
 
-      nvdaServerFake = createServer(options, (socket) => {
-        clientSocket = socket;
-        socket.setEncoding("utf8");
-        socket.on("data", nvdaDataHandlerStub);
+      beforeEach(async () => {
+        secondPair = await createSocketPair();
+
+        relayStub.waitForNVDA.mockResolvedValue(secondPair.relaySocket);
+
+        pair.relaySocket.destroy();
+
+        jest.clearAllMocks();
       });
 
-      await new Promise<void>((resolve) => {
-        nvdaServerFake.listen(NVDA_PORT, NVDA_HOST, () => {
-          resolve();
+      afterEach(() => {
+        closeSocketPair(secondPair);
+      });
+
+      it("should wait for NVDA again and send on the new connection", async () => {
+        const received = new Promise<string>((resolve) =>
+          secondPair.nvdaSocket.once("data", resolve),
+        );
+
+        await client.sendKeyCode({
+          keyCode: new Key({ keyCode: 1, scanCode: 2, extended: false }),
+        });
+
+        expect(relayStub.waitForNVDA).toHaveBeenCalledWith(10_000);
+        expect(JSON.parse((await received).split("\n")[0])).toMatchObject({
+          type: "key",
+          pressed: true,
         });
       });
 
-      nvdaDataHandlerStub.mockImplementation((data) => {
-        const json = JSON.parse(data);
+      it("should ignore a late error on the old connection", async () => {
+        await client.sendKeyCode({
+          keyCode: new Key({ keyCode: 1, scanCode: 2, extended: false }),
+        });
 
-        if (json.type === "join") {
-          clientSocket.write(
-            JSON.stringify({ type: "channel_joined", user_id: 1 }),
-          );
-        }
+        pair.relaySocket.emit("error", new Error("test-late-error"));
+
+        expect(secondPair.relaySocket.destroyed).toBe(false);
       });
+    });
+  });
+
+  describe("when NVDA speaks before the client attaches", () => {
+    let pair: SocketPair;
+
+    beforeEach(async () => {
+      pair = await createSocketPair();
+
+      relayStub.waitForNVDA.mockResolvedValue(pair.relaySocket);
+    });
+
+    afterEach(async () => {
+      await client.stop();
+      closeSocketPair(pair);
+    });
+
+    it("should still emit the message, because the relay hands the socket over paused", async () => {
+      pair.nvdaSocket.write(
+        JSON.stringify({ type: "speak", sequence: ["early"] }) + "\n",
+      );
+
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const speakEmittedPromise = new Promise((resolve) =>
+        client.once("speak", resolve),
+      );
 
       await client.connect();
-    });
 
-    afterEach(() => {
-      nvdaServerFake.close();
-      client.stop();
-      (clientSocket as unknown) = undefined;
-    });
-
-    it("should read the CA from the legacy NVDA path", () => {
-      expect(readFileSync).toHaveBeenCalledWith(
-        join(
-          dirname(installationPathDummy),
-          "userConfig",
-          "addons",
-          "remote",
-          "globalPlugins",
-          "remoteClient",
-          "server.pem",
-        ),
-      );
-    });
-  });
-
-  describe("when an incompatible version of NVDA is running", () => {
-    let nvdaServerFake: Server;
-    let clientSocket: TLSSocket;
-
-    beforeEach(async () => {
-      client?.stop().catch(() => {});
-
-      jest.mocked(existsSync).mockReturnValue(false);
-      jest.mocked(readFileSync).mockImplementation((path, ...args) => {
-        if (
-          path ===
-          join(
-            dirname(installationPathDummy),
-            "userConfig",
-            "remoteAccess",
-            "localRelay",
-            "NvdaRemoteRelay.pem",
-          )
-        ) {
-          throw new Error("test-read-file-error");
-        } else if (
-          path ===
-          join(
-            dirname(installationPathDummy),
-            "userConfig",
-            "addons",
-            "remote",
-            "globalPlugins",
-            "remoteClient",
-            "server.pem",
-          )
-        ) {
-          throw new Error("test-read-file-error");
-        }
-
-        return jest.requireActual("fs").readFileSync(path, ...args);
-      });
-
-      client = new NVDAClient();
-
-      const options = {
-        key: readKey("server.key"),
-        cert: readKey("server.cert"),
-        requestCert: false,
-      };
-
-      nvdaServerFake = createServer(options, (socket) => {
-        clientSocket = socket;
-        socket.setEncoding("utf8");
-        socket.on("data", nvdaDataHandlerStub);
-      });
-
-      await new Promise<void>((resolve) => {
-        nvdaServerFake.listen(NVDA_PORT, NVDA_HOST, () => {
-          resolve();
-        });
-      });
-
-      nvdaDataHandlerStub.mockImplementation((data) => {
-        const json = JSON.parse(data);
-
-        if (json.type === "join") {
-          clientSocket.write(
-            JSON.stringify({ type: "channel_joined", user_id: 1 }),
-          );
-        }
-      });
-    });
-
-    afterEach(() => {
-      nvdaServerFake?.close();
-      client?.stop().catch(() => {});
-      (clientSocket as unknown) = undefined;
-    });
-
-    it("should reject with a 'not installed' error", async () => {
-      await expect(client.connect()).rejects.toThrow(ERR_NVDA_NOT_INSTALLED);
+      expect(await speakEmittedPromise).toEqual("early");
     });
   });
 
@@ -679,6 +661,10 @@ describe("NVDAClient", () => {
 
   describe("when multiple actions are enqueued", () => {
     it("should execute actions serially and accumulate spoken phrases", async () => {
+      jest.spyOn(client, "sendKeyCode").mockImplementation(async () => {
+        client.emit("cancel");
+      });
+
       const result1 = Symbol("result-1");
       const result2 = Symbol("result-2");
 

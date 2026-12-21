@@ -4,12 +4,16 @@ import {
   ERR_NVDA_QUIT_TIMEOUT,
 } from "../errors";
 import { DEFAULT_RUNNING_TIMEOUT } from "../../constants";
+import { deleteGuidepupNVDAPid } from "./guidepupNVDAPid";
 import { getGuidepupNVDAInstallationPath } from "./getGuidepupNVDAInstallationPath";
 import { quit } from "./quit";
 import { spawnSync } from "child_process";
 
 type SpawnSyncResult = ReturnType<typeof spawnSync>;
 
+jest.mock("./guidepupNVDAPid", () => ({
+  deleteGuidepupNVDAPid: jest.fn(),
+}));
 jest.mock("./getGuidepupNVDAInstallationPath", () => ({
   getGuidepupNVDAInstallationPath: jest.fn(),
 }));
@@ -73,6 +77,10 @@ describe("quit", () => {
           mockSpawnSyncOptions,
         );
       });
+
+      it("should delete the guidepup NVDA pid file", () => {
+        expect(deleteGuidepupNVDAPid).toHaveBeenCalled();
+      });
     });
 
     describe("when the NVDA installation path contains a space", () => {
@@ -99,6 +107,10 @@ describe("quit", () => {
         expect(jest.mocked(spawnSync).mock.calls[0][2]).not.toHaveProperty(
           "shell",
         );
+      });
+
+      it("should delete the guidepup NVDA pid file", () => {
+        expect(deleteGuidepupNVDAPid).toHaveBeenCalled();
       });
     });
 
@@ -132,6 +144,10 @@ describe("quit", () => {
       it("should keep the timeout error as the cause", () => {
         expect((error as Error).cause).toBe(mockTimeoutError);
       });
+
+      it("should not delete the guidepup NVDA pid file", () => {
+        expect(deleteGuidepupNVDAPid).not.toHaveBeenCalled();
+      });
     });
 
     describe("when the nvda --quit command cannot be run", () => {
@@ -164,6 +180,10 @@ describe("quit", () => {
       it("should keep the spawn error as the cause", () => {
         expect((error as Error).cause).toBe(mockSpawnError);
       });
+
+      it("should not delete the guidepup NVDA pid file", () => {
+        expect(deleteGuidepupNVDAPid).not.toHaveBeenCalled();
+      });
     });
 
     describe("when quitting throws an error", () => {
@@ -193,6 +213,10 @@ describe("quit", () => {
           ["--quit"],
           mockSpawnSyncOptions,
         );
+      });
+
+      it("should not delete the guidepup NVDA pid file", () => {
+        expect(deleteGuidepupNVDAPid).not.toHaveBeenCalled();
       });
 
       it("should throw a wrapped error", () => {

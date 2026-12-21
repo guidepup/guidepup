@@ -1,4 +1,5 @@
 import { ChildProcess, spawn } from "child_process";
+import { deleteGuidepupNVDAPid, writeGuidepupNVDAPid } from "./guidepupNVDAPid";
 import { ERR_NVDA_CANNOT_BE_STARTED, ERR_NVDA_NOT_INSTALLED } from "../errors";
 import { getGuidepupNVDAInstallationPath } from "./getGuidepupNVDAInstallationPath";
 import { resolveSessionUserConfigPath } from "./config";
@@ -14,13 +15,19 @@ jest.mock("./config", () => ({
 jest.mock("child_process", () => ({
   spawn: jest.fn(),
 }));
+jest.mock("./guidepupNVDAPid", () => ({
+  deleteGuidepupNVDAPid: jest.fn(),
+  writeGuidepupNVDAPid: jest.fn(),
+}));
 jest.mock("./waitForRunning", () => ({
   waitForRunning: jest.fn(),
 }));
 
+const relayStub = { isConnected: jest.fn() };
 const mockInstallationPath = "test-installation-path";
 const mockSessionUserConfigPath = "test-session-user-config-path";
 const mockChildProcess = {
+  pid: 1234,
   kill: jest.fn(),
   off: jest.fn(),
   on: jest.fn(),
@@ -41,7 +48,7 @@ describe("start", () => {
 
     it("should attempt to get the installation path", async () => {
       try {
-        await start();
+        await start(relayStub);
       } catch {
         // swallow
       }
@@ -50,7 +57,9 @@ describe("start", () => {
     });
 
     it("should throw an error", async () => {
-      expect(start).rejects.toThrow(new Error(ERR_NVDA_NOT_INSTALLED));
+      expect(start(relayStub)).rejects.toThrow(
+        new Error(ERR_NVDA_NOT_INSTALLED),
+      );
     });
   });
 
@@ -73,7 +82,7 @@ describe("start", () => {
       beforeEach(async () => {
         jest.mocked(waitForRunning).mockResolvedValue();
 
-        await start();
+        await start(relayStub);
       });
 
       it("should spawn a NVDA command", () => {
@@ -97,8 +106,12 @@ describe("start", () => {
         );
       });
 
-      it("should wait for NVDA to be running", () => {
-        expect(waitForRunning).toHaveBeenCalled();
+      it("should wait for NVDA to join the relay", () => {
+        expect(waitForRunning).toHaveBeenCalledWith(relayStub);
+      });
+
+      it("should record the NVDA process id", () => {
+        expect(writeGuidepupNVDAPid).toHaveBeenCalledWith(1234);
       });
 
       it("should stop listening for a spawn error once NVDA has started", () => {
@@ -135,7 +148,7 @@ describe("start", () => {
           .mockReturnValue(mockSessionUserConfigPathWithSpace);
         jest.mocked(waitForRunning).mockResolvedValue();
 
-        await start();
+        await start(relayStub);
       });
 
       it("should pass each path through as a single unquoted argument", () => {
@@ -162,7 +175,7 @@ describe("start", () => {
         });
 
         try {
-          await start();
+          await start(relayStub);
         } catch (e) {
           error = e;
         }
@@ -194,7 +207,7 @@ describe("start", () => {
         jest.mocked(waitForRunning).mockRejectedValueOnce(mockError);
         jest.mocked(waitForRunning).mockResolvedValueOnce();
 
-        await start();
+        await start(relayStub);
       });
 
       it("should spawn a NVDA command", () => {
@@ -209,11 +222,15 @@ describe("start", () => {
       });
 
       it("should wait for NVDA to be running", () => {
-        expect(waitForRunning).toHaveBeenNthCalledWith(1);
+        expect(waitForRunning).toHaveBeenNthCalledWith(1, relayStub);
       });
 
       it("should kill the child process", () => {
         expect(mockChildProcess.kill).toHaveBeenCalledWith("SIGKILL");
+      });
+
+      it("should delete the pid file for the killed child process", () => {
+        expect(deleteGuidepupNVDAPid).toHaveBeenCalledTimes(1);
       });
 
       it("should attempt to spawn a NVDA command again", () => {
@@ -228,7 +245,7 @@ describe("start", () => {
       });
 
       it("should wait for NVDA to be running again", () => {
-        expect(waitForRunning).toHaveBeenNthCalledWith(2);
+        expect(waitForRunning).toHaveBeenNthCalledWith(2, relayStub);
       });
     });
 
@@ -242,7 +259,7 @@ describe("start", () => {
         jest.mocked(waitForRunning).mockRejectedValue(mockError);
 
         try {
-          await start();
+          await start(relayStub);
         } catch (e) {
           error = e;
         }
@@ -260,11 +277,15 @@ describe("start", () => {
       });
 
       it("should wait for NVDA to be running", () => {
-        expect(waitForRunning).toHaveBeenNthCalledWith(1);
+        expect(waitForRunning).toHaveBeenNthCalledWith(1, relayStub);
       });
 
       it("should kill the child process", () => {
-        expect(mockChildProcess.kill).toHaveBeenCalledWith("SIGKILL");
+        expect(mockChildProcess.kill).toHaveBeenNthCalledWith(1, "SIGKILL");
+      });
+
+      it("should delete the pid file for the first killed child process", () => {
+        expect(deleteGuidepupNVDAPid).toHaveBeenCalled();
       });
 
       it("should attempt to spawn a NVDA command again", () => {
@@ -279,11 +300,15 @@ describe("start", () => {
       });
 
       it("should wait for NVDA to be running again", () => {
-        expect(waitForRunning).toHaveBeenNthCalledWith(2);
+        expect(waitForRunning).toHaveBeenNthCalledWith(2, relayStub);
       });
 
       it("should kill the child process", () => {
-        expect(mockChildProcess.kill).toHaveBeenCalledWith("SIGKILL");
+        expect(mockChildProcess.kill).toHaveBeenNthCalledWith(2, "SIGKILL");
+      });
+
+      it("should delete the pid file for the second killed child process", () => {
+        expect(deleteGuidepupNVDAPid).toHaveBeenCalledTimes(2);
       });
 
       it("should throw an error with the timeout error as the cause", () => {
@@ -316,7 +341,7 @@ describe("start", () => {
         jest.mocked(waitForRunning).mockReturnValue(new Promise(() => {}));
 
         try {
-          await start();
+          await start(relayStub);
         } catch (e) {
           error = e;
         }
