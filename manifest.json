@@ -23,10 +23,10 @@
       "defaultDownload": true,
       "assets": [
         {
-          "version": "0.2.1-2026.3.2",
+          "version": "0.2.3-2026.3.3",
           "repository": "guidepup/nvda",
-          "asset": "guidepup-nvda-0.2.1-2026.3.2.zip",
-          "sha256": "870e6db7d4b81996907f8f84ca6e546c52a72796bbc2273c7c2ed541d4cdc00d"
+          "asset": "guidepup-nvda-0.2.3-2026.3.3.zip",
+          "sha256": "795d36082a3a00fdbf151f44292931841942fb9f6a95f02dc586ccb7214740f2"
         }
       ]
     },
