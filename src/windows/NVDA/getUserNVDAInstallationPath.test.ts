@@ -9,6 +9,10 @@ type SpawnSyncResult = ReturnType<typeof spawnSync>;
 jest.mock("node:fs", () => ({
   existsSync: jest.fn(),
 }));
+jest.mock("../resolveSystem32Path", () => ({
+  resolveSystem32Path: (executable: string) =>
+    `C:\\Windows\\System32\\${executable}`,
+}));
 jest.mock("child_process", () => ({
   spawnSync: jest.fn(),
 }));
@@ -36,7 +40,7 @@ describe("getUserNVDAInstallationPath", () => {
 
     it("should query the default value of the App Paths key without a shell", () => {
       expect(spawnSync).toHaveBeenCalledWith(
-        "reg",
+        "C:\\Windows\\System32\\reg.exe",
         ["query", SUB_KEY_NVDA_APP_PATH, "/ve", "/reg:64"],
         { encoding: "utf8", timeout: DEFAULT_TIMEOUT },
       );
@@ -69,7 +73,7 @@ describe("getUserNVDAInstallationPath", () => {
 
     it("should query the 32-bit registry view", () => {
       expect(spawnSync).toHaveBeenLastCalledWith(
-        "reg",
+        "C:\\Windows\\System32\\reg.exe",
         ["query", SUB_KEY_NVDA_APP_PATH, "/ve", "/reg:32"],
         { encoding: "utf8", timeout: DEFAULT_TIMEOUT },
       );

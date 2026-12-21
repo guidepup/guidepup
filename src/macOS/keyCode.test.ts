@@ -40,14 +40,14 @@ describe("keyCode", () => {
     it("should augment the command with modifiers", () => {
       expect(withModifiers).toHaveBeenCalledWith(
         command.modifiers ?? [],
-        expectedScript
+        expectedScript,
       );
     });
 
     it("should pass the keyCode script delegate and options to an runner that retries if an apple event timeout is thrown", () => {
       expect(retryIfAppleEventTimeout).toHaveBeenCalledWith(
         expect.any(Function),
-        options
+        options,
       );
     });
 
@@ -61,9 +61,32 @@ describe("keyCode", () => {
       it("should construct a keyCode script executor", () => {
         expect(runAppleScript).toHaveBeenCalledWith(
           `tell application "System Events"\n${mockScriptWithModifiers}\nend tell`,
-          options
+          options,
         );
       });
+    });
+  });
+
+  describe.each`
+    description                           | keyCodeValue
+    ${"an AppleScript injection attempt"} | ${'0\ndo shell script "id"\n--'}
+    ${"a numeric string"}                 | ${"36"}
+    ${"a negative number"}                | ${-1}
+    ${"a fraction"}                       | ${1.5}
+    ${"NaN"}                              | ${NaN}
+    ${"Infinity"}                         | ${Infinity}
+    ${"BigInt"}                           | ${BigInt(1)}
+    ${"an unsafe integer"}                | ${Number.MAX_SAFE_INTEGER + 1}
+    ${"undefined"}                        | ${undefined}
+    ${"an array with an invalid item"}    | ${[36, 'x"']}
+  `("when called with $description as the key code", ({ keyCodeValue }) => {
+    it("should reject without building or running a script", async () => {
+      await expect(keyCode({ keyCode: keyCodeValue })).rejects.toThrow(
+        "Invalid key code: ",
+      );
+
+      expect(withModifiers).not.toHaveBeenCalled();
+      expect(retryIfAppleEventTimeout).not.toHaveBeenCalled();
     });
   });
 });

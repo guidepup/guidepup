@@ -1,8 +1,8 @@
 import { ChildProcess, ExecException, execFile } from "child_process";
+import { sep, win32 } from "path";
 import { DEFAULT_MAX_BUFFER } from "../constants";
 import { promises } from "fs";
 import { runVbsScript } from "./runVbsScript";
-import { sep } from "path";
 import { tmpdir } from "os";
 
 jest.mock("child_process", () => ({
@@ -82,11 +82,16 @@ describe("runVbsScript", () => {
       );
     });
 
-    it("should spawn cscript directly as a new process, using a max buffer of 100mb", () => {
+    it("should spawn the system cscript by absolute path as a new process, using a max buffer of 100mb", () => {
       expect(execFile).toHaveBeenCalledWith(
-        "cscript",
+        win32.join(
+          process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows",
+          "System32",
+          "cscript.exe"
+        ),
         [expect.any(String)],
         {
+          env: process.env,
           maxBuffer: DEFAULT_MAX_BUFFER,
         },
         expect.any(Function)
@@ -171,6 +176,47 @@ describe("runVbsScript", () => {
 
         expect(mockRm).toHaveBeenCalledWith(dirStub, { recursive: true });
       });
+    });
+  });
+
+  describe("when called with variables", () => {
+    const originalSystemRoot = process.env.SystemRoot;
+
+    beforeEach(async () => {
+      process.env.SystemRoot = "D:\\WinNT";
+
+      mockExecFile.mockImplementation(((_file, _args, _options, callback) => {
+        callback(null, "", "");
+
+        return childStub;
+      }) as unknown as typeof execFile);
+      mockMkdtemp.mockResolvedValue(dirStub);
+      mockRealpath.mockResolvedValue(tmpdirStub);
+
+      await runVbsScript(script, { TEST_VARIABLE: 'test "value"' });
+    });
+
+    afterEach(() => {
+      if (originalSystemRoot === undefined) {
+        delete process.env.SystemRoot;
+      } else {
+        process.env.SystemRoot = originalSystemRoot;
+      }
+    });
+
+    it("should resolve cscript from the system root", () => {
+      expect(mockExecFile.mock.calls[0][0]).toEqual(
+        "D:\\WinNT\\System32\\cscript.exe"
+      );
+    });
+
+    it("should expose the variables to the script through the process environment, not the script contents", () => {
+      expect(mockExecFile.mock.calls[0][2]).toEqual({
+        env: { ...process.env, TEST_VARIABLE: 'test "value"' },
+        maxBuffer: DEFAULT_MAX_BUFFER,
+      });
+
+      expect(mockWriteFile).toHaveBeenCalledWith(expect.any(String), script);
     });
   });
 });

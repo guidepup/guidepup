@@ -119,4 +119,30 @@ describe("quit", () => {
       );
     });
   });
+
+  describe("when the application identifier contains AppleScript string delimiters", () => {
+    const maliciousValue = 'Finder" to quit\ndo shell script "id" --\\';
+
+    beforeEach(async () => {
+      jest.mocked(runAppleScript).mockResolvedValue("true");
+
+      await quit(maliciousValue);
+    });
+
+    it("should escape the value in the running check", () => {
+      expect(runAppleScript).toHaveBeenNthCalledWith(
+        1,
+        `return application "Finder\\" to quit\ndo shell script \\"id\\" --\\\\" is running`,
+        undefined,
+      );
+    });
+
+    it("should escape the value in the quit script", () => {
+      expect(runAppleScript).toHaveBeenNthCalledWith(
+        2,
+        `tell application "Finder\\" to quit\ndo shell script \\"id\\" --\\\\"\n${stubTransactionBlock}\nend tell`,
+        undefined,
+      );
+    });
+  });
 });

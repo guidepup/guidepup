@@ -2,6 +2,7 @@ import { base } from "../debug";
 import type { CommandOptions } from "../CommandOptions";
 import { DEFAULT_RETRY_COUNT } from "../constants";
 import { ERR_PREFIX_ACTIVATE } from "./errors";
+import { escapeAppleScriptString } from "./escapeAppleScriptString";
 import { retryIfAppleEventTimeout } from "./retryIfAppleEventTimeout";
 import { runAppleScript } from "./runAppleScript";
 import { withTransaction } from "./withTransaction";
@@ -31,7 +32,7 @@ export async function activate(
 ): Promise<void> {
   debug(applicationName);
 
-  const script = `tell application "${applicationName}"\n${withTransaction(
+  const script = `tell application "${escapeAppleScriptString(applicationName)}"\n${withTransaction(
     "activate",
   )}\nend tell`;
 

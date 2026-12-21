@@ -1,6 +1,7 @@
 import { base } from "../debug";
 import type { CommandOptions } from "../CommandOptions";
 import { ERR_PREFIX_ACTIVATE_ID } from "./errors";
+import { escapeAppleScriptString } from "./escapeAppleScriptString";
 import { retryIfAppleEventTimeout } from "./retryIfAppleEventTimeout";
 import { runAppleScript } from "./runAppleScript";
 import { withTransaction } from "./withTransaction";
@@ -28,7 +29,7 @@ export async function activateId(
 ): Promise<void> {
   debug(applicationId);
 
-  const script = `tell application id "${applicationId}"\n${withTransaction(
+  const script = `tell application id "${escapeAppleScriptString(applicationId)}"\n${withTransaction(
     "activate",
   )}\nend tell`;
 

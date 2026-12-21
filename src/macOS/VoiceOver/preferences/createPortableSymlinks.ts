@@ -12,7 +12,7 @@ import {
 import { join } from "node:path";
 import { PREFERENCES_PATH } from "./constants";
 
-const SYMLINK_FILES = [
+export const SYMLINK_FILES = [
   "com.apple.VoiceOver4.portable.scrd",
   "com.apple.VoiceOver4.portable.scrd.vou",
   "com.apple.VoiceOver4.portable.scro",

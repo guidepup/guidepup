@@ -1,133 +1,30 @@
 import { ERR_SEND_KEYS } from "./errors";
-import { isKeyCode } from "../isKeyCode";
-import { Key } from "./Key";
 import { Modifiers } from "./Modifiers";
 import { runVbsScript } from "./runVbsScript";
 import { sendKeys } from "./sendKeys";
 
-jest.mock("../isKeyCode", () => ({
-  isKeyCode: jest.fn(),
-}));
 jest.mock("./runVbsScript", () => ({
   runVbsScript: jest.fn(),
 }));
+
+const expectedScript = `set WshShell = CreateObject("WScript.Shell")\nWshShell.SendKeys WshShell.Environment("PROCESS").Item("GUIDEPUP_SEND_KEYS")`;
 
 describe("sendKeys", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  describe("when a key code command without modifiers is provided", () => {
-    const mockCommand = { keyCode: new Key({ symbol: "test-symbol" }) };
-
-    beforeEach(async () => {
-      jest.mocked(isKeyCode).mockReturnValue(true);
-
-      await sendKeys(mockCommand);
-    });
-
-    it("should check if the provided command is a key code command", () => {
-      expect(isKeyCode).toHaveBeenCalledWith(mockCommand);
-    });
-
-    it("should run a vbs script to send the keys", () => {
-      expect(runVbsScript).toHaveBeenCalledWith(
-        `set WshShell = CreateObject("WScript.Shell")\nWshShell.SendKeys "${mockCommand.keyCode.symbol}"`,
-      );
-    });
-  });
-
-  describe("when an array key code command without modifiers is provided", () => {
-    const mockCommand = {
-      keyCode: [
-        new Key({ symbol: "test-symbol-1" }),
-        new Key({ symbol: "test-symbol-2" }),
-      ],
-    };
-
-    beforeEach(async () => {
-      jest.mocked(isKeyCode).mockReturnValue(true);
-
-      await sendKeys(mockCommand);
-    });
-
-    it("should check if the provided command is a key code command", () => {
-      expect(isKeyCode).toHaveBeenCalledWith(mockCommand);
-    });
-
-    it("should run a vbs script to send the keys", () => {
-      expect(runVbsScript).toHaveBeenCalledWith(
-        `set WshShell = CreateObject("WScript.Shell")\nWshShell.SendKeys "${mockCommand.keyCode[0].symbol}${mockCommand.keyCode[1].symbol}"`,
-      );
-    });
-  });
-
-  describe("when a key code command with modifiers is provided", () => {
-    const mockCommand = {
-      keyCode: new Key({ symbol: "test-symbol" }),
-      modifiers: [Modifiers.Control],
-    };
-
-    beforeEach(async () => {
-      jest.mocked(isKeyCode).mockReturnValue(true);
-
-      await sendKeys(mockCommand);
-    });
-
-    it("should check if the provided command is a key code command", () => {
-      expect(isKeyCode).toHaveBeenCalledWith(mockCommand);
-    });
-
-    it("should run a vbs script to send the keys", () => {
-      expect(runVbsScript).toHaveBeenCalledWith(
-        `set WshShell = CreateObject("WScript.Shell")\nWshShell.SendKeys "${mockCommand.modifiers[0].symbol}${mockCommand.keyCode.symbol}"`,
-      );
-    });
-  });
-
-  describe("when an array key code command with modifiers is provided", () => {
-    const mockCommand = {
-      keyCode: [
-        new Key({ symbol: "test-symbol-1" }),
-        new Key({ symbol: "test-symbol-2" }),
-      ],
-      modifiers: [Modifiers.Control],
-    };
-
-    beforeEach(async () => {
-      jest.mocked(isKeyCode).mockReturnValue(true);
-
-      await sendKeys(mockCommand);
-    });
-
-    it("should check if the provided command is a key code command", () => {
-      expect(isKeyCode).toHaveBeenCalledWith(mockCommand);
-    });
-
-    it("should run a vbs script to send the keys", () => {
-      expect(runVbsScript).toHaveBeenCalledWith(
-        `set WshShell = CreateObject("WScript.Shell")\nWshShell.SendKeys "${mockCommand.modifiers[0].symbol}${mockCommand.keyCode[0].symbol}${mockCommand.keyCode[1].symbol}"`,
-      );
-    });
-  });
-
   describe("when a keystroke command without modifiers is provided", () => {
     const mockCommand = { characters: "test-characters" };
 
     beforeEach(async () => {
-      jest.mocked(isKeyCode).mockReturnValue(false);
-
       await sendKeys(mockCommand);
     });
 
-    it("should check if the provided command is a key code command", () => {
-      expect(isKeyCode).toHaveBeenCalledWith(mockCommand);
-    });
-
     it("should run a vbs script to send the keys", () => {
-      expect(runVbsScript).toHaveBeenCalledWith(
-        `set WshShell = CreateObject("WScript.Shell")\nWshShell.SendKeys "${mockCommand.characters}"`,
-      );
+      expect(runVbsScript).toHaveBeenCalledWith(expectedScript, {
+        GUIDEPUP_SEND_KEYS: `${mockCommand.characters}`,
+      });
     });
   });
 
@@ -138,28 +35,63 @@ describe("sendKeys", () => {
     };
 
     beforeEach(async () => {
-      jest.mocked(isKeyCode).mockReturnValue(false);
-
       await sendKeys(mockCommand);
     });
 
-    it("should check if the provided command is a key code command", () => {
-      expect(isKeyCode).toHaveBeenCalledWith(mockCommand);
-    });
-
     it("should run a vbs script to send the keys", () => {
-      expect(runVbsScript).toHaveBeenCalledWith(
-        `set WshShell = CreateObject("WScript.Shell")\nWshShell.SendKeys "${mockCommand.modifiers[0].symbol}${mockCommand.characters}"`,
+      expect(runVbsScript).toHaveBeenCalledWith(expectedScript, {
+        GUIDEPUP_SEND_KEYS: `${mockCommand.modifiers[0].symbol}${mockCommand.characters}`,
+      });
+    });
+  });
+
+  describe("when a keystroke command contains characters with special meaning", () => {
+    it.each`
+      description                       | characters                | expectedKeys
+      ${"SendKeys modifier characters"} | ${"50% + 2^3 ~"}          | ${"50{%} {+} 2{^}3 {~}"}
+      ${"SendKeys grouping characters"} | ${"(a) {b} [c]"}          | ${"{(}a{)} {{}b{}} {[}c{]}"}
+      ${"a SendKeys key name"}          | ${"{ENTER}"}              | ${"{{}ENTER{}}"}
+      ${"a new line"}                   | ${"a\r\nb\nc"}            | ${"a{ENTER}b{ENTER}c"}
+      ${"a tab"}                        | ${"a\tb"}                 | ${"a{TAB}b"}
+      ${"a VBScript string delimiter"}  | ${'" & WScript.Quit & "'} | ${'" & WScript.Quit & "'}
+    `(
+      "should send $description as literal text, outside of the script",
+      async ({ characters, expectedKeys }) => {
+        await sendKeys({ characters });
+
+        expect(runVbsScript).toHaveBeenCalledWith(expectedScript, {
+          GUIDEPUP_SEND_KEYS: expectedKeys,
+        });
+      },
+    );
+
+    it("should never interpolate the characters into the script", async () => {
+      await sendKeys({
+        characters: 'x"\nCreateObject("WScript.Shell").Run "calc',
+      });
+
+      expect(jest.mocked(runVbsScript).mock.calls[0][0]).toEqual(
+        expectedScript,
       );
     });
   });
 
+  describe("when there are no keys to send", () => {
+    it.each(["", "\r"])(
+      "should not run a script for %j",
+      async (characters) => {
+        await sendKeys({ characters });
+
+        expect(runVbsScript).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe("when running the vbs script throws an error", () => {
-    const mockCommand = { keyCode: new Key({ symbol: "test-symbol" }) };
+    const mockCommand = { characters: "test-characters" };
     const mockError = new Error("test-error");
 
     beforeEach(() => {
-      jest.mocked(isKeyCode).mockReturnValue(true);
       jest.mocked(runVbsScript).mockRejectedValue(mockError);
     });
 

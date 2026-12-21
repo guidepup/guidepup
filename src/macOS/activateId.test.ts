@@ -75,4 +75,23 @@ describe("activateId", () => {
       );
     });
   });
+
+  describe("when the application identifier contains AppleScript string delimiters", () => {
+    const maliciousValue = 'Finder" to quit\ndo shell script "id" --\\';
+
+    beforeEach(async () => {
+      jest.mocked(retryIfAppleEventTimeout).mockResolvedValue(undefined);
+
+      await activateId(maliciousValue);
+
+      jest.mocked(retryIfAppleEventTimeout).mock.calls[0][0]();
+    });
+
+    it("should escape the value so it stays inside the string literal", () => {
+      expect(runAppleScript).toHaveBeenCalledWith(
+        `tell application id "Finder\\" to quit\ndo shell script \\"id\\" --\\\\"\n${stubTransactionBlock}\nend tell`,
+        undefined,
+      );
+    });
+  });
 });

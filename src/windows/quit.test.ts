@@ -8,6 +8,11 @@ jest.mock("./runVbsScript", () => ({
 
 const mockApplication = "test-application";
 
+const expectedScript = `set WshShell = CreateObject("WScript.Shell")
+strApplication = Replace(WshShell.Environment("PROCESS").Item("GUIDEPUP_APPLICATION"), Chr(34), "")
+WshShell.Run "%SystemRoot%\\System32\\taskkill.exe /im " & Chr(34) & strApplication & Chr(34),0,False
+set WshShell = Nothing`;
+
 describe("quit", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -16,8 +21,25 @@ describe("quit", () => {
   it("should run a vbs script to quit the application", async () => {
     await quit(mockApplication);
 
-    expect(runVbsScript).toHaveBeenCalledWith(
-      `set WshShell = CreateObject("WScript.Shell")\nWshShell.Run "taskkill /im ""${mockApplication}""",0,False\nset WshShell = Nothing`,
+    expect(runVbsScript).toHaveBeenCalledWith(expectedScript, {
+      GUIDEPUP_APPLICATION: mockApplication,
+    });
+  });
+
+  it("should never interpolate the application into the script", async () => {
+    const maliciousApplication =
+      'x.exe""",0,False\nCreateObject("WScript.Shell").Run "calc';
+
+    await quit(maliciousApplication);
+
+    expect(runVbsScript).toHaveBeenCalledWith(expectedScript, {
+      GUIDEPUP_APPLICATION: maliciousApplication,
+    });
+  });
+
+  it("should strip double quotes so the application cannot escape the quoted taskkill argument", () => {
+    expect(expectedScript).toContain(
+      'Replace(WshShell.Environment("PROCESS").Item("GUIDEPUP_APPLICATION"), Chr(34), "")',
     );
   });
 

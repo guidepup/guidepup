@@ -1,5 +1,6 @@
 import { DEFAULT_TIMEOUT } from "../../constants";
 import { existsSync } from "node:fs";
+import { resolveSystem32Path } from "../resolveSystem32Path";
 import { spawnSync } from "child_process";
 import { SUB_KEY_NVDA_APP_PATH } from "./constants";
 
@@ -16,7 +17,7 @@ const REG_SZ_VALUE = /REG_SZ\s+(.+?)\s*$/m;
 export function getUserNVDAInstallationPath(): string | null {
   for (const view of REGISTRY_VIEWS) {
     const { error, status, stdout } = spawnSync(
-      "reg",
+      resolveSystem32Path("reg.exe"),
       ["query", SUB_KEY_NVDA_APP_PATH, "/ve", view],
       { encoding: "utf8", timeout: DEFAULT_TIMEOUT },
     );

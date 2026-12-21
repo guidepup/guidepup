@@ -2,6 +2,7 @@ import { base } from "../debug";
 import type { CommandOptions } from "../CommandOptions";
 import { DEFAULT_RETRY_COUNT } from "../constants";
 import { ERR_PREFIX_QUIT } from "./errors";
+import { escapeAppleScriptString } from "./escapeAppleScriptString";
 import { retryIfAppleEventTimeout } from "./retryIfAppleEventTimeout";
 import { runAppleScript } from "./runAppleScript";
 import { withTransaction } from "./withTransaction";
@@ -40,7 +41,9 @@ export async function quit(
 ): Promise<void> {
   debug(applicationName);
 
-  const script = `tell application "${applicationName}"\n${withTransaction(
+  const escapedApplicationName = escapeAppleScriptString(applicationName);
+
+  const script = `tell application "${escapedApplicationName}"\n${withTransaction(
     "quit",
   )}\nend tell`;
 
@@ -52,7 +55,7 @@ export async function quit(
     const running = await retryIfAppleEventTimeout(
       () =>
         runAppleScript<string>(
-          `return application "${applicationName}" is running`,
+          `return application "${escapedApplicationName}" is running`,
           options,
         ),
       { retries: DEFAULT_RETRY_COUNT, ...options },

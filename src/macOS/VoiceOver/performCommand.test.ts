@@ -78,4 +78,20 @@ describe("performCommand", () => {
       );
     });
   });
+
+  describe("when the command contains AppleScript string delimiters", () => {
+    beforeEach(async () => {
+      jest.mocked(retryIfAppleEventTimeout).mockResolvedValue(undefined);
+
+      await performCommand(
+        'x"\ndo shell script "id"\n--' as unknown as CommanderCommands,
+      );
+    });
+
+    it("should escape the command so it stays inside the string literal", () => {
+      expect(withTransaction).toHaveBeenCalledWith(
+        'tell commander to perform command "x\\"\ndo shell script \\"id\\"\n--"',
+      );
+    });
+  });
 });

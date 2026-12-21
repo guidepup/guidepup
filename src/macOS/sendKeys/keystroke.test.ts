@@ -62,4 +62,19 @@ describe("keystroke", () => {
       });
     });
   });
+
+  describe("when the characters contain AppleScript string delimiters", () => {
+    beforeEach(async () => {
+      await keystroke({
+        characters: 'a"\ndo shell script "id"\nkeystroke "\\',
+      });
+    });
+
+    it("should escape the characters so they stay inside the string literal", () => {
+      expect(withModifiers).toHaveBeenCalledWith(
+        [],
+        'keystroke "a\\"\ndo shell script \\"id\\"\nkeystroke \\"\\\\"'
+      );
+    });
+  });
 });
