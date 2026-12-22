@@ -55,7 +55,7 @@
   "dependencies": {
     "dbus-native": "^0.15.1",
     "debug": "^4.4.3",
-    "plist": "^4.0.0"
+    "plist": "^5.0.1"
   },
   "allowScripts": {
     "fsevents@2.3.3": true,
