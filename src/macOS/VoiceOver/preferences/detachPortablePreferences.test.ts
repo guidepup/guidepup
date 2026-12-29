@@ -104,6 +104,24 @@ describe("detachPortablePreferences", () => {
     });
   });
 
+  describe("when called to keep the shadow file", () => {
+    beforeEach(() => {
+      detachPortablePreferences(dmgPathDummy, { keepShadow: true });
+    });
+
+    it("should detach the preferences image", () => {
+      expect(execFileSync).toHaveBeenCalledWith(
+        "/usr/bin/hdiutil",
+        ["detach", "/dev/mounted"],
+        { stdio: "ignore" },
+      );
+    });
+
+    it("should not remove the dmg shadow file", () => {
+      expect(rmSync).not.toHaveBeenCalled();
+    });
+  });
+
   describe("when listing the attached images fails", () => {
     beforeEach(() => {
       jest.mocked(parse).mockImplementation(() => {

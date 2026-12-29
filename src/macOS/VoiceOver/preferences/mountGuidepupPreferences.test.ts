@@ -7,6 +7,7 @@ import { mountGuidepupPreferences } from "./mountGuidepupPreferences";
 import { resolveCachePath } from "../../../resolveCachePath";
 import { resolveDmgPath } from "./resolveDmgPath";
 import { restartPreferencesDaemon } from "./restartPreferencesDaemon";
+import { setPreferences } from "./setPreferences";
 import { trustPortableIdentifier } from "./trustPortableIdentifier";
 
 jest.mock("./attachPortablePreferences", () => ({
@@ -41,6 +42,10 @@ jest.mock("./restartPreferencesDaemon", () => ({
   restartPreferencesDaemon: jest.fn(),
 }));
 
+jest.mock("./setPreferences", () => ({
+  setPreferences: jest.fn(),
+}));
+
 jest.mock("./trustPortableIdentifier", () => ({
   trustPortableIdentifier: jest.fn(),
 }));
@@ -48,6 +53,7 @@ jest.mock("./trustPortableIdentifier", () => ({
 const cachePathDummy = "test-cache-path";
 const preferencesDirectoryDummy = "test-preferences-directory";
 const dmgPathDummy = "test-dmg-path";
+const settingsDummy = { "test-setting": "test-value" };
 
 describe("mountGuidepupPreferences", () => {
   beforeEach(() => {
@@ -105,6 +111,59 @@ describe("mountGuidepupPreferences", () => {
 
     it("should restart the preferences daemon", () => {
       expect(restartPreferencesDaemon).toHaveBeenCalled();
+    });
+
+    it("should not set any preferences", () => {
+      expect(setPreferences).not.toHaveBeenCalled();
+    });
+
+    it("should attach portable preferences only once", () => {
+      expect(attachPortablePreferences).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("when called with settings", () => {
+    let steps: string[];
+
+    beforeEach(() => {
+      steps = [];
+
+      jest.mocked(attachPortablePreferences).mockImplementation(() => {
+        steps.push("attach");
+      });
+      jest
+        .mocked(detachPortablePreferences)
+        .mockImplementation((_, { keepShadow = false } = {}) => {
+          steps.push(keepShadow ? "detach and keep shadow" : "detach");
+        });
+      jest.mocked(setPreferences).mockImplementation(() => {
+        steps.push("set preferences");
+      });
+      jest.mocked(trustPortableIdentifier).mockImplementation(() => {
+        steps.push("trust");
+      });
+      jest.mocked(restartPreferencesDaemon).mockImplementation(() => {
+        steps.push("restart daemon");
+      });
+
+      mountGuidepupPreferences(settingsDummy);
+    });
+
+    it("should set the preferences", () => {
+      expect(setPreferences).toHaveBeenCalledWith(settingsDummy);
+    });
+
+    it("should attach the image again with the new preferences before using it", () => {
+      expect(steps).toEqual([
+        "detach",
+        "attach",
+        "set preferences",
+        "detach and keep shadow",
+        "attach",
+        "trust",
+        "restart daemon",
+        "restart daemon",
+      ]);
     });
   });
 });
