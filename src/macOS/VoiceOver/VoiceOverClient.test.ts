@@ -353,6 +353,44 @@ describe("VoiceOverClient", () => {
     });
   });
 
+  describe("when VO still has the last phrase of a capture with several phrases", () => {
+    beforeEach(async () => {
+      voiceOverClient = new VoiceOverClient({ capture: true });
+
+      for (const phrase of [
+        "name",
+        "hint",
+        "hint",
+        "hint",
+        "next-name",
+        "next-hint",
+        "next-hint",
+      ]) {
+        jest.mocked(lastSpokenPhrase).mockResolvedValueOnce(phrase);
+      }
+
+      await voiceOverClient.enqueueAndTap(async () => undefined);
+    });
+
+    it("should not log that phrase again", async () => {
+      await voiceOverClient.enqueueAndTap(async () => undefined);
+
+      expect(await voiceOverClient.spokenPhraseLog()).toEqual([
+        "cleaned_name. cleaned_hint",
+        "cleaned_next-name. cleaned_next-hint",
+      ]);
+    });
+
+    it("should not log that phrase again once the log is cleared", async () => {
+      await voiceOverClient.clearSpokenPhraseLog();
+      await voiceOverClient.enqueueAndTap(async () => undefined);
+
+      expect(await voiceOverClient.spokenPhraseLog()).toEqual([
+        "cleaned_next-name. cleaned_next-hint",
+      ]);
+    });
+  });
+
   describe("when capture has been enabled by default", () => {
     beforeEach(() => {
       voiceOverClient = new VoiceOverClient({ capture: true });

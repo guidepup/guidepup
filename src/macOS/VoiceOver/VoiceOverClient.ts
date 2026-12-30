@@ -40,7 +40,9 @@ export class VoiceOverClient {
   #capture: CommandOptions["capture"];
   #itemTextLogStore: string[] = [];
   #spokenPhraseLogStore: string[] = [];
-  #clearedLastSpokenPhrase: string | null = null;
+  // The last phrase itself, as a log entry joins all the phrases of a capture.
+  // Clearing the log keeps it.
+  #previousSpokenPhrase = "";
 
   constructor(options?: Pick<CommandOptions, "capture">) {
     this.#capture = options?.capture ?? DEFAULT_CAPTURE;
@@ -112,9 +114,6 @@ export class VoiceOverClient {
   async clearSpokenPhraseLog(): Promise<void> {
     await this.#waitForAllActions();
 
-    // Keep a reference to the last spoken phrase so we can continue to use the
-    // same change detection technique.
-    this.#clearedLastSpokenPhrase = this.#spokenPhraseLogStore.at(-1) ?? null;
     this.#spokenPhraseLogStore = [];
   }
 
@@ -236,8 +235,7 @@ export class VoiceOverClient {
     // should be confident the action has completed.
     await delay(SPOKEN_PHRASES_POLL_INTERVAL);
 
-    const previousSpokenPhrase =
-      this.#spokenPhraseLogStore.at(-1) ?? this.#clearedLastSpokenPhrase ?? "";
+    const previousSpokenPhrase = this.#previousSpokenPhrase;
 
     debug(
       "Polling for spoken phrases; previous phrase=%o, capture=%s",
@@ -346,6 +344,8 @@ export class VoiceOverClient {
         MAX_SPOKEN_PHRASES_POLL_COUNT,
       );
     }
+
+    this.#previousSpokenPhrase = phrases.at(-1) ?? "";
 
     const result = phrases.filter(Boolean).join(". ");
 
