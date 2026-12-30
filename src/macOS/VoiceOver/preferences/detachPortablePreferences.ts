@@ -8,7 +8,10 @@ interface AttachedImage {
 
 let plist;
 
-export function detachPortablePreferences(dmgPath): void {
+export function detachPortablePreferences(
+  dmgPath: string,
+  { keepShadow = false }: { keepShadow?: boolean } = {},
+): void {
   let images: AttachedImage[] = [];
 
   try {
@@ -50,6 +53,11 @@ export function detachPortablePreferences(dmgPath): void {
     } catch {
       // Swallow as already detached
     }
+  }
+
+  // The shadow file holds everything written to the image.
+  if (keepShadow) {
+    return;
   }
 
   const dmgShadowPath = `${dmgPath}.shadow`;

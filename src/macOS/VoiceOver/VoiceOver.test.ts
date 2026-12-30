@@ -10,7 +10,6 @@ import {
   getPreferences,
   isGuidepupPreferencesMounted,
   mountGuidepupPreferences,
-  setPreferences,
   unmountGuidepupPreferences,
 } from "./preferences";
 import {
@@ -63,7 +62,6 @@ jest.mock("./preferences", () => ({
   getPreferences: jest.fn(),
   isGuidepupPreferencesMounted: jest.fn(),
   mountGuidepupPreferences: jest.fn(),
-  setPreferences: jest.fn(),
   unmountGuidepupPreferences: jest.fn(),
 }));
 jest.mock("./VoiceOverClient", () => ({
@@ -429,8 +427,8 @@ describe("VoiceOver", () => {
           await vo.start({ settings });
         });
 
-        it("should configure VoiceOver with the desired settings", () => {
-          expect(setPreferences).toHaveBeenCalledWith(settings);
+        it("should mount Guidepup preferences with the desired settings", () => {
+          expect(mountGuidepupPreferences).toHaveBeenCalledWith(settings);
         });
       });
 

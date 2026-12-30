@@ -10,7 +10,6 @@ import {
   getPreferences,
   isGuidepupPreferencesMounted,
   mountGuidepupPreferences,
-  setPreferences,
   unmountGuidepupPreferences,
 } from "./preferences";
 import { base } from "../../debug";
@@ -437,11 +436,7 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
         }
       }
 
-      mountGuidepupPreferences();
-
-      if (options?.settings) {
-        setPreferences(options.settings);
-      }
+      mountGuidepupPreferences(options?.settings);
 
       for (let attempt = 0; attempt < VoiceOver.#START_ATTEMPTS; attempt++) {
         try {

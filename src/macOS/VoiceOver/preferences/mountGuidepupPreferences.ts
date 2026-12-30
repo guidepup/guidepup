@@ -7,11 +7,14 @@ import { getPreferencesDirectory } from "./getPreferencesDirectory";
 import { resolveCachePath } from "../../../resolveCachePath";
 import { resolveDmgPath } from "./resolveDmgPath";
 import { restartPreferencesDaemon } from "./restartPreferencesDaemon";
+import { setPreferences } from "./setPreferences";
 import { trustPortableIdentifier } from "./trustPortableIdentifier";
 
 const debug = base.extend("mountGuidepupPreferences");
 
-export function mountGuidepupPreferences(): void {
+export function mountGuidepupPreferences(
+  settings?: Record<string, unknown>,
+): void {
   debug("Mounting Guidepup VoiceOver preferences");
 
   const cachePath = resolveCachePath();
@@ -33,6 +36,19 @@ export function mountGuidepupPreferences(): void {
   debug("Attaching preferences DMG");
   attachPortablePreferences(dmgPath);
   debug("Attached preferences DMG");
+
+  if (settings) {
+    debug("Setting preferences");
+    setPreferences(settings);
+    debug("Preferences set");
+
+    // VoiceOver can hang when it starts soon after the preferences file was
+    // read or written, unless the image is mounted again first.
+    debug("Attaching preferences DMG again");
+    detachPortablePreferences(dmgPath, { keepShadow: true });
+    attachPortablePreferences(dmgPath);
+    debug("Attached preferences DMG again");
+  }
 
   debug("Trusting portable identifier");
   trustPortableIdentifier(preferencesDirectory);
