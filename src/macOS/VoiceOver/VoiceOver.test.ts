@@ -4,6 +4,7 @@ import {
   ERR_VOICE_OVER_CANNOT_BE_STARTED,
   ERR_VOICE_OVER_NOT_RUNNING,
   ERR_VOICE_OVER_NOT_SUPPORTED,
+  ERR_VOICE_OVER_START_INTERRUPTED,
 } from "../errors";
 import {
   getPreference,
@@ -327,6 +328,58 @@ describe("VoiceOver", () => {
           expect(() => vo.commanderCommands).toThrow(
             ERR_VOICE_OVER_NOT_RUNNING,
           );
+        });
+      });
+
+      describe("when the process is interrupted while starting", () => {
+        const interrupt = async () => {
+          await jest.mocked(addTeardownHandler).mock.calls[0][0]();
+        };
+
+        it.each`
+          description                       | step
+          ${"quitting VoiceOver"}           | ${terminateVoiceOverProcess}
+          ${"VoiceOver is still starting"} | ${start}
+        `(
+          "should turn VoiceOver off and leave it off when $description",
+          async ({ step }) => {
+            jest.mocked(step).mockImplementationOnce(interrupt);
+
+            await expect(vo.start()).rejects.toMatchObject({
+              message: ERR_VOICE_OVER_CANNOT_BE_STARTED,
+              cause: { message: ERR_VOICE_OVER_START_INTERRUPTED },
+            });
+
+            const lastCall = (mock: unknown) =>
+              jest.mocked(mock as jest.Mock).mock.invocationCallOrder.at(-1) ??
+              0;
+
+            expect(lastCall(terminateVoiceOverProcess)).toBeGreaterThan(
+              lastCall(start),
+            );
+            expect(unmountGuidepupPreferences).toHaveBeenCalledTimes(1);
+            expect(removeTeardownHandler).toHaveBeenCalled();
+          },
+        );
+
+        it("should not try again when that attempt fails", async () => {
+          const mockError = new Error("test-error");
+
+          jest.mocked(start).mockImplementationOnce(async () => {
+            await interrupt();
+
+            throw mockError;
+          });
+
+          await expect(vo.start()).rejects.toMatchObject({ cause: mockError });
+          expect(start).toHaveBeenCalledTimes(1);
+        });
+
+        it("should be able to start again", async () => {
+          jest.mocked(start).mockImplementationOnce(interrupt);
+
+          await expect(vo.start()).rejects.toThrow();
+          await expect(vo.start()).resolves.toBeUndefined();
         });
       });
 
