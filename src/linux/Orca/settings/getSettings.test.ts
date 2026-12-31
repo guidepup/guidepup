@@ -27,6 +27,8 @@ test-negative-float=-0.5
 test-no-separator
 test-array=['test-item-1', 'test-item-2']
 test-array-with-commas=['test, item 1', "test's, item 2", 'test\\\\item 3']
+test-nested-array=[['test, item 1', 'test-item-2'], ['test-item-3']]
+test-tuple-array=[(1, 'test-item-1'), (2, 'test-item-2')]
 test-empty-array=[]
 test-unparsed=@as []
 `;
@@ -70,6 +72,14 @@ describe("getSettings", () => {
           "test, item 1",
           "test's, item 2",
           "test\\item 3",
+        ],
+        "test-section-2/test-nested-array": [
+          ["test, item 1", "test-item-2"],
+          ["test-item-3"],
+        ],
+        "test-section-2/test-tuple-array": [
+          "(1, 'test-item-1')",
+          "(2, 'test-item-2')",
         ],
         "test-section-2/test-empty-array": [],
         "test-section-2/test-unparsed": "@as []",
