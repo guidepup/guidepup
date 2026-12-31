@@ -15,6 +15,9 @@ test-orphan-key=true
 test-true=true
 test-false=false
 test-string='test value'
+test-string-with-quote="test's value"
+test-string-with-quotes="test's \\"value\\""
+test-string-with-escapes='test\\\\value\\ttab\\u200b'
 
 [test-section-2]
 test-integer=100
@@ -23,6 +26,7 @@ test-float=1.5
 test-negative-float=-0.5
 test-no-separator
 test-array=['test-item-1', 'test-item-2']
+test-array-with-commas=['test, item 1', "test's, item 2", 'test\\\\item 3']
 test-empty-array=[]
 test-unparsed=@as []
 `;
@@ -54,11 +58,19 @@ describe("getSettings", () => {
         "test-section-1/test-true": true,
         "test-section-1/test-false": false,
         "test-section-1/test-string": "test value",
+        "test-section-1/test-string-with-quote": "test's value",
+        "test-section-1/test-string-with-quotes": 'test\'s "value"',
+        "test-section-1/test-string-with-escapes": "test\\value\ttab\u200b",
         "test-section-2/test-integer": 100,
         "test-section-2/test-negative-integer": -5,
         "test-section-2/test-float": 1.5,
         "test-section-2/test-negative-float": -0.5,
         "test-section-2/test-array": ["test-item-1", "test-item-2"],
+        "test-section-2/test-array-with-commas": [
+          "test, item 1",
+          "test's, item 2",
+          "test\\item 3",
+        ],
         "test-section-2/test-empty-array": [],
         "test-section-2/test-unparsed": "@as []",
       });
