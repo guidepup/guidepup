@@ -2,6 +2,10 @@
 
 An example demonstrating using Guidepup for testing NVDA automation with [Playwright](https://playwright.dev/).
 
+Before running this example, follow the [machine setup guide](https://www.guidepup.dev/docs/guides/machine-setup).
+
+On Windows, turn off Num Lock before running the text area test. With Num Lock on, `nvda.type()` can enter the correct text while `nvda.spokenPhraseLog()` shows "num lock on" in place of individual characters. This example uses `capture: "initial"`, so only the first announcement for each character is recorded.
+
 Run this example's test with:
 
 ```bash
@@ -19,8 +23,6 @@ npm rebuild ffmpeg-static --ignore-scripts=false
 npm run browsers
 npm run test
 ```
-
-> Note: please ensure you have set up the [NVDA prerequisites](https://www.guidepup.dev/docs/guides/environment) before running this example.
 
 ## Test flow
 
