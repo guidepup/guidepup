@@ -28,6 +28,7 @@ import type { Capture } from "../../Capture";
 import type { ChildProcess } from "node:child_process";
 import { cleanSpokenPhrase } from "./cleanSpokenPhrase";
 import type { CommandOptions } from "../../CommandOptions";
+import { DEFAULT_CAPTURE } from "../../constants";
 import EventEmitter from "node:events";
 import { join } from "node:path";
 import { serviceDefinition } from "./serviceDefinition";
@@ -352,7 +353,7 @@ export class OrcaClient extends EventEmitter {
     }
 
     this.#starting = true;
-    this.#capture = options?.capture;
+    this.#capture = options?.capture ?? DEFAULT_CAPTURE;
 
     try {
       this.#runtimeDirectory = mkdtempSync(join(tmpdir(), "guidepup-orca-"));

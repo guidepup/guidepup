@@ -789,6 +789,23 @@ describe("OrcaClient", () => {
         await start();
       });
 
+      it("should capture only the first utterance", async () => {
+        const output = client.enqueueAndTap(async () => {
+          speak("first");
+          speak("second");
+        });
+
+        await expect(output).resolves.toEqual(
+          expect.objectContaining({ spokenPhrase: "first" }),
+        );
+      });
+    });
+
+    describe("when started with capture: false", () => {
+      beforeEach(async () => {
+        await start({ capture: false });
+      });
+
       it("should run the action without capturing speech", async () => {
         const stubResult = Symbol("test-result");
         const action = jest.fn(async () => {
