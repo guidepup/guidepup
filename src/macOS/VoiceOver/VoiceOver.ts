@@ -4,6 +4,7 @@ import {
   ERR_VOICE_OVER_CANNOT_BE_STARTED,
   ERR_VOICE_OVER_NOT_RUNNING,
   ERR_VOICE_OVER_NOT_SUPPORTED,
+  ERR_VOICE_OVER_START_INTERRUPTED,
 } from "../errors";
 import {
   getPreference,
@@ -66,6 +67,11 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
    * VoiceOver startup status.
    */
   #starting = false;
+
+  /**
+   * Whether the process was interrupted during `start()`.
+   */
+  #startInterrupted = false;
 
   /**
    * VoiceOver stopping status.
@@ -186,9 +192,23 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
    * Handler for teardown should the process be interrupted, killed, etc.
    */
   #teardownHandler = async (): Promise<void> => {
+    if (this.#starting) {
+      // Leave the teardown to `start()`, which could otherwise turn VoiceOver
+      // back on afterwards.
+      this.#startInterrupted = true;
+
+      return;
+    }
+
     removeTeardownHandler(this.#teardownHandler);
 
     await this.#teardownAfterTermination();
+  };
+
+  #throwIfStartInterrupted = (): void => {
+    if (this.#startInterrupted) {
+      throw new Error(ERR_VOICE_OVER_START_INTERRUPTED);
+    }
   };
 
   /**
@@ -417,6 +437,7 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
     }
 
     this.#starting = true;
+    this.#startInterrupted = false;
 
     addTeardownHandler(this.#teardownHandler);
 
@@ -436,6 +457,8 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
         }
       }
 
+      this.#throwIfStartInterrupted();
+
       mountGuidepupPreferences(options?.settings);
 
       for (let attempt = 0; attempt < VoiceOver.#START_ATTEMPTS; attempt++) {
@@ -444,15 +467,20 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
           // mounted. Only costs a couple of `pgrep` calls when it isn't.
           await terminateVoiceOverProcess(options);
           await waitForNotRunning(options);
+          this.#throwIfStartInterrupted();
 
           await start(options);
           await waitForRunning(options);
+          this.#throwIfStartInterrupted();
 
           this.#started = true;
 
           break;
         } catch (error) {
-          if (attempt === VoiceOver.#START_ATTEMPTS - 1) {
+          if (
+            this.#startInterrupted ||
+            attempt === VoiceOver.#START_ATTEMPTS - 1
+          ) {
             throw error;
           }
         }

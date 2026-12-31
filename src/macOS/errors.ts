@@ -5,6 +5,8 @@ export const ERR_VOICE_OVER_FAILED_TO_MOUNT_GUIDEPUP_PREFERENCES =
   "Failed to mount Guidepup preferences\n\nPlease ensure you have run:\n\n\t- `npx @guidepup/setup setup` at least once on your machine to configure the OS\n\t- `npx @guidepup/setup install` at least once for this project to install screen reader assets";
 export const ERR_VOICE_OVER_NOT_RUNNING = "VoiceOver not running";
 export const ERR_VOICE_OVER_CANNOT_BE_STARTED = "VoiceOver cannot be started";
+export const ERR_VOICE_OVER_START_INTERRUPTED =
+  "Interrupted while starting VoiceOver";
 
 export const ERR_VOICE_OVER_RUNNING_TIMEOUT =
   "Timed out waiting for VoiceOver to be running";
