@@ -36,7 +36,7 @@ function getKeys(command: KeystrokeCommand): string {
 
   const modifiers = (command.modifiers ?? [])
     .map((modifier) => modifier.symbol)
-    .join();
+    .join("");
 
   return `${modifiers}${characters}`;
 }
