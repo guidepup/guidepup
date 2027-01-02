@@ -801,6 +801,60 @@ describe("OrcaClient", () => {
       });
     });
 
+    describe("with an initialTimeout", () => {
+      beforeEach(async () => {
+        await start({ captureOptions: { initialTimeout: 2_000 } });
+      });
+
+      it("should reject an invalid initialTimeout without blocking the next action", async () => {
+        const action = jest.fn();
+        const invalid = client.enqueueAndTap(action, {
+          captureOptions: { initialTimeout: -1 },
+        });
+        const next = client.enqueueAndTap(async () => "next", {
+          capture: false,
+        });
+
+        await expect(invalid).rejects.toThrow(RangeError);
+        expect(action).not.toHaveBeenCalled();
+        expect((await next).result).toBe("next");
+      });
+
+      it("should wait for a delayed first utterance", async () => {
+        const output = client.enqueueAndTap(jest.fn());
+
+        await jest.advanceTimersByTimeAsync(1_500);
+        speak("later");
+
+        expect((await output).spokenPhrase).toBe("later");
+      });
+
+      it("should let a command override the timeout with zero", async () => {
+        const output = client.enqueueAndTap(jest.fn(), {
+          capture: true,
+          captureOptions: { initialTimeout: 0 },
+        });
+
+        await jest.advanceTimersByTimeAsync(1);
+        speak("too late");
+        await jest.runAllTimersAsync();
+
+        expect((await output).spokenPhrase).toBe("");
+      });
+
+      it("should still use one second of quiet after speech during the action", async () => {
+        const output = client.enqueueAndTap(async () => speak("during"), {
+          capture: true,
+        });
+
+        await jest.advanceTimersByTimeAsync(1_000);
+        speak("too late");
+        await jest.runAllTimersAsync();
+
+        expect((await output).spokenPhrase).toBe("during");
+      });
+    });
+
     describe("when started with capture: false", () => {
       beforeEach(async () => {
         await start({ capture: false });

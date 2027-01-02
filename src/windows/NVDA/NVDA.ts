@@ -35,6 +35,7 @@ import { NVDARelay } from "./NVDARelay";
 import { parseKey } from "../../parseKey";
 import type { Prettify } from "../../typeHelpers";
 import { quit } from "./quit";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 import { sendKeys } from "../sendKeys";
 import { start } from "./start";
 import type { StartOptions } from "../../StartOptions";
@@ -426,6 +427,7 @@ export class NVDA extends BaseScreenReader implements IScreenReader {
       throw new Error(ERR_NVDA_ALREADY_RUNNING);
     }
 
+    resolveInitialTimeout(options?.captureOptions);
     this.#starting = true;
 
     addTeardownHandler(this.#teardownHandler);

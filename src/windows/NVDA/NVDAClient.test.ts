@@ -803,6 +803,20 @@ describe("NVDAClient", () => {
   });
 
   describe("when waiting for the first spoken phrase", () => {
+    it("should reject an invalid initialTimeout before interrupting speech", async () => {
+      const action = jest.fn();
+      const sendKeyCode = jest.spyOn(client, "sendKeyCode");
+
+      await expect(
+        client.enqueueAndTap(action, {
+          capture: true,
+          captureOptions: { initialTimeout: NaN },
+        }),
+      ).rejects.toThrow(RangeError);
+      expect(action).not.toHaveBeenCalled();
+      expect(sendKeyCode).not.toHaveBeenCalled();
+    });
+
     const speakAfter = (ms: number, phrase: string) => {
       const target = client;
 

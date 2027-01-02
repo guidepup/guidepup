@@ -107,7 +107,7 @@ export type OrcaService = {
   >;
 };
 
-export type ActionOptions = Pick<CommandOptions, "capture">;
+export type ActionOptions = Pick<CommandOptions, "capture" | "captureOptions">;
 
 export interface QueueAction {
   action: () => Promise<unknown>;

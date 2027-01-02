@@ -285,6 +285,13 @@ describe("VoiceOver", () => {
   });
 
   describe("start", () => {
+    it("should reject an invalid initialTimeout before starting VoiceOver", async () => {
+      await expect(
+        vo.start({ captureOptions: { initialTimeout: -1 } }),
+      ).rejects.toThrow(RangeError);
+      expect(addTeardownHandler).not.toHaveBeenCalled();
+    });
+
     describe("when VoiceOver is not supported", () => {
       beforeEach(() => {
         jest.mocked(isMacOS).mockReturnValue(false);

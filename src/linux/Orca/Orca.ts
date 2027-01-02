@@ -34,14 +34,20 @@ import { Modifiers } from "../Modifiers";
 import { OrcaClient } from "./OrcaClient";
 import { parseKey } from "../../parseKey";
 import type { Prettify } from "../../typeHelpers";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 import type { StartOptions } from "../../StartOptions";
 import { startUserOrca } from "./startUserOrca";
 
 const debug = base.extend("Orca");
 
-type CaptureCommandOptions = Prettify<Pick<CommandOptions, "capture">>;
+type CaptureCommandOptions = Prettify<
+  Pick<CommandOptions, "capture" | "captureOptions">
+>;
 type CaptureStartOptions = Prettify<
-  Pick<StartOptions, "capture" | "settings" | "restoreUserScreenReader">
+  Pick<
+    StartOptions,
+    "capture" | "captureOptions" | "settings" | "restoreUserScreenReader"
+  >
 >;
 
 // REF: https://man.archlinux.org/man/orca.1.en
@@ -357,6 +363,9 @@ export class Orca extends BaseScreenReader implements IScreenReader {
    * capture set `{ capture: true }`, or to disable capture set
    * `{ capture: false }`.
    *
+   * To wait longer than 1000ms for the first spoken phrase, set e.g.
+   * `{ captureOptions: { initialTimeout: 5000 } }`.
+   *
    * Note: Only one Orca can run at a time. If an Orca that Guidepup did not
    * start is running, such as your own, `start()` quits it and `stop()` starts
    * it again. To leave it off after `stop()`, set
@@ -375,6 +384,7 @@ export class Orca extends BaseScreenReader implements IScreenReader {
       throw new Error(ERR_ORCA_ALREADY_RUNNING);
     }
 
+    resolveInitialTimeout(options?.captureOptions);
     this.#starting = true;
 
     addTeardownHandler(this.#teardownHandler);

@@ -31,6 +31,7 @@ import type { CommandOptions } from "../../CommandOptions";
 import { DEFAULT_CAPTURE } from "../../constants";
 import EventEmitter from "node:events";
 import { join } from "node:path";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 import { serviceDefinition } from "./serviceDefinition";
 import { SESSION_DBUS_ORCA_WELL_KNOWN_SERVICE_NAME } from "./constants";
 import { startAtSpi } from "./startAtSpi";
@@ -70,6 +71,7 @@ export class OrcaClient extends EventEmitter {
   #orcaService: OrcaService = null;
 
   #capture: CommandOptions["capture"] = null;
+  #captureOptions: CommandOptions["captureOptions"];
   #inFlight: Promise<unknown> | null = null;
   #queue: QueueAction[] = [];
   #spokenPhrases = [];
@@ -347,13 +349,14 @@ export class OrcaClient extends EventEmitter {
     );
   }
 
-  async start(options?: Pick<CommandOptions, "capture">) {
+  async start(options?: ActionOptions) {
     if (this.#started || this.#starting) {
       return;
     }
 
     this.#starting = true;
     this.#capture = options?.capture ?? DEFAULT_CAPTURE;
+    this.#captureOptions = options?.captureOptions;
 
     try {
       this.#runtimeDirectory = mkdtempSync(join(tmpdir(), "guidepup-orca-"));
@@ -439,6 +442,7 @@ export class OrcaClient extends EventEmitter {
     this.#orcaService = null;
 
     this.#capture = null;
+    this.#captureOptions = null;
     this.#inFlight = null;
     this.#queue = [];
 
@@ -501,6 +505,10 @@ export class OrcaClient extends EventEmitter {
         throw new Error(ERR_ORCA_NOT_RUNNING);
       }
 
+      const initialTimeout = resolveInitialTimeout(
+        options?.captureOptions,
+        this.#captureOptions,
+      );
       const spokenPhrases: string[] = [];
       let result: unknown;
 
@@ -541,7 +549,12 @@ export class OrcaClient extends EventEmitter {
         result = await action();
         debug("action completed");
 
-        timeoutId = setTimeout(timeoutHandler, SPEECH_DEBOUNCE_TIMEOUT);
+        timeoutId = setTimeout(
+          timeoutHandler,
+          spokenPhrases.length
+            ? SPEECH_DEBOUNCE_TIMEOUT
+            : (initialTimeout ?? SPEECH_DEBOUNCE_TIMEOUT),
+        );
 
         await speechPromise;
 

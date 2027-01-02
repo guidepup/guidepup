@@ -12,7 +12,7 @@ export interface CommandOptions {
   capture?: true | false | "initial";
 
   /**
-   * Options for how screen reader output is captured. Supported by NVDA.
+   * Options for how screen reader output is captured.
    */
   captureOptions?: CaptureOptions;
 
@@ -29,14 +29,17 @@ export interface CommandOptions {
 
 export interface CaptureOptions {
   /**
-   * How long to wait in ms for the first spoken phrase after a command, while
-   * no phrase has been spoken yet. Once a phrase is spoken, capture continues
-   * until 1000ms pass with no further phrase.
+   * How long to wait in ms for the first spoken phrase after a command.
+   * A command's value overrides the one passed to `start()`. This does not
+   * change how subsequent phrases are captured.
    *
-   * A command that produces no speech takes this long to return, so a large
-   * value slows down every silent command.
+   * Use a finite, non-negative number. Invalid values throw a `RangeError`.
+   * A large value slows down commands that produce no speech.
    *
-   * Default is `1000`.
+   * NVDA and Orca default to `1000` ms. By default VoiceOver checks once
+   * after `50` ms in `"initial"` mode. With `capture: true`, it checks up to
+   * 100 times at 50 ms intervals for the first phrase (about 5000 ms,
+   * excluding the time it takes to read the output).
    */
   initialTimeout?: number;
 }
