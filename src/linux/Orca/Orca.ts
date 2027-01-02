@@ -34,6 +34,7 @@ import { Modifiers } from "../Modifiers";
 import { OrcaClient } from "./OrcaClient";
 import { parseKey } from "../../parseKey";
 import type { Prettify } from "../../typeHelpers";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 import type { StartOptions } from "../../StartOptions";
 import { startUserOrca } from "./startUserOrca";
 
@@ -383,6 +384,7 @@ export class Orca extends BaseScreenReader implements IScreenReader {
       throw new Error(ERR_ORCA_ALREADY_RUNNING);
     }
 
+    resolveInitialTimeout(options?.captureOptions);
     this.#starting = true;
 
     addTeardownHandler(this.#teardownHandler);

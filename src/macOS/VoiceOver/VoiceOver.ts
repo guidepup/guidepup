@@ -28,6 +28,7 @@ import type { KeyboardCommand } from "../KeyboardCommand";
 import type { KeyboardOptions } from "../../KeyboardOptions";
 import { keyCodeCommands } from "./keyCodeCommands";
 import type { Prettify } from "../../typeHelpers";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 import { start } from "./start";
 import type { StartOptions } from "../../StartOptions";
 import { startUserVoiceOver } from "./startUserVoiceOver";
@@ -439,6 +440,7 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
       throw new Error(ERR_VOICE_OVER_ALREADY_RUNNING);
     }
 
+    resolveInitialTimeout(options?.captureOptions);
     this.#starting = true;
     this.#startInterrupted = false;
 

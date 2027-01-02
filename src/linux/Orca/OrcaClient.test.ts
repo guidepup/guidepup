@@ -806,6 +806,20 @@ describe("OrcaClient", () => {
         await start({ captureOptions: { initialTimeout: 2_000 } });
       });
 
+      it("should reject an invalid initialTimeout without blocking the next action", async () => {
+        const action = jest.fn();
+        const invalid = client.enqueueAndTap(action, {
+          captureOptions: { initialTimeout: -1 },
+        });
+        const next = client.enqueueAndTap(async () => "next", {
+          capture: false,
+        });
+
+        await expect(invalid).rejects.toThrow(RangeError);
+        expect(action).not.toHaveBeenCalled();
+        expect((await next).result).toBe("next");
+      });
+
       it("should wait for a delayed first utterance", async () => {
         const output = client.enqueueAndTap(jest.fn());
 

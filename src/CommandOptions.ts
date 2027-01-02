@@ -33,11 +33,13 @@ export interface CaptureOptions {
    * A command's value overrides the one passed to `start()`. This does not
    * change how subsequent phrases are captured.
    *
-   * A command that produces no speech takes this long to return, so a large
-   * value slows down every silent command.
+   * Use a finite, non-negative number. Invalid values throw a `RangeError`.
+   * A large value slows down commands that produce no speech.
    *
-   * NVDA and Orca default to `1000`. VoiceOver keeps its usual polling
-   * behavior unless a timeout is set.
+   * NVDA and Orca default to `1000` ms. By default VoiceOver checks once
+   * after `50` ms in `"initial"` mode. With `capture: true`, it checks up to
+   * 100 times at 50 ms intervals for the first phrase (about 5000 ms,
+   * excluding the time it takes to read the output).
    */
   initialTimeout?: number;
 }

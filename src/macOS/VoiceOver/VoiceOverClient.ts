@@ -14,6 +14,7 @@ import { DEFAULT_CAPTURE } from "../../constants";
 import { ERR_VOICE_OVER_NOT_RUNNING } from "../errors";
 import { itemText as getItemText } from "./itemText";
 import { lastSpokenPhrase } from "./lastSpokenPhrase";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 
 const debug = base.extend("VoiceOverClient");
 
@@ -178,6 +179,11 @@ export class VoiceOverClient {
         throw new Error(ERR_VOICE_OVER_NOT_RUNNING);
       }
 
+      const initialTimeout = resolveInitialTimeout(
+        options?.captureOptions,
+        this.#captureOptions,
+      );
+
       debug("executing action");
       const result = await action();
       debug("action completed");
@@ -190,7 +196,7 @@ export class VoiceOverClient {
 
         [itemText, spokenPhrase] = await Promise.all([
           this.#pollForItemText(),
-          this.#pollForSpokenPhrases(options),
+          this.#pollForSpokenPhrases(options, initialTimeout),
         ]);
 
         debug("polling for item text and spoken phrases completed");
@@ -234,13 +240,7 @@ export class VoiceOverClient {
     return "";
   }
 
-  async #pollForSpokenPhrases(options?: ActionOptions) {
-    const initialTimeout =
-      options?.captureOptions?.initialTimeout ??
-      this.#captureOptions?.initialTimeout;
-    const timeout = Number.isFinite(initialTimeout)
-      ? Math.max(0, initialTimeout)
-      : undefined;
+  async #pollForSpokenPhrases(options?: ActionOptions, timeout?: number) {
     const start = Date.now();
 
     // Attempt to combat VO picking up previous spoken phrase even though we

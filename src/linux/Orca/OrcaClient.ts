@@ -31,6 +31,7 @@ import type { CommandOptions } from "../../CommandOptions";
 import { DEFAULT_CAPTURE } from "../../constants";
 import EventEmitter from "node:events";
 import { join } from "node:path";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 import { serviceDefinition } from "./serviceDefinition";
 import { SESSION_DBUS_ORCA_WELL_KNOWN_SERVICE_NAME } from "./constants";
 import { startAtSpi } from "./startAtSpi";
@@ -504,6 +505,10 @@ export class OrcaClient extends EventEmitter {
         throw new Error(ERR_ORCA_NOT_RUNNING);
       }
 
+      const initialTimeout = resolveInitialTimeout(
+        options?.captureOptions,
+        this.#captureOptions,
+      );
       const spokenPhrases: string[] = [];
       let result: unknown;
 
@@ -548,9 +553,7 @@ export class OrcaClient extends EventEmitter {
           timeoutHandler,
           spokenPhrases.length
             ? SPEECH_DEBOUNCE_TIMEOUT
-            : (options?.captureOptions?.initialTimeout ??
-                this.#captureOptions?.initialTimeout ??
-                SPEECH_DEBOUNCE_TIMEOUT),
+            : (initialTimeout ?? SPEECH_DEBOUNCE_TIMEOUT),
         );
 
         await speechPromise;

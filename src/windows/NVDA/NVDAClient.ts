@@ -7,6 +7,7 @@ import { EventEmitter } from "node:events";
 import { KeyCodeCommand } from "../KeyCodeCommand";
 import { keyCodeCommands } from "./keyCodeCommands";
 import type { NVDARelay } from "./NVDARelay";
+import { resolveInitialTimeout } from "../../resolveInitialTimeout";
 import type { TLSSocket } from "node:tls";
 
 const CANCEL = "cancel";
@@ -272,6 +273,10 @@ export class NVDAClient extends EventEmitter {
         throw new Error(ERR_NVDA_NOT_RUNNING);
       }
 
+      const initialTimeout = resolveInitialTimeout(
+        options?.captureOptions,
+        this.#captureOptions,
+      );
       const spokenPhrases: string[] = [];
       let result: unknown;
 
@@ -313,9 +318,7 @@ export class NVDAClient extends EventEmitter {
           timeoutHandler,
           spokenPhrases.length
             ? SPEAK_DEBOUNCE_TIMEOUT
-            : (options?.captureOptions?.initialTimeout ??
-                this.#captureOptions?.initialTimeout ??
-                SPEAK_DEBOUNCE_TIMEOUT),
+            : (initialTimeout ?? SPEAK_DEBOUNCE_TIMEOUT),
         );
 
         await speakPromise;

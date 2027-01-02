@@ -366,6 +366,17 @@ describe("VoiceOverClient", () => {
       jest.useRealTimers();
     });
 
+    it("should reject an invalid initialTimeout without running the action", async () => {
+      const action = jest.fn();
+      await expect(
+        voiceOverClient.enqueueAndTap(action, {
+          captureOptions: { initialTimeout: Infinity },
+        }),
+      ).rejects.toThrow(RangeError);
+      expect(action).not.toHaveBeenCalled();
+      expect(lastSpokenPhrase).not.toHaveBeenCalled();
+    });
+
     it("should wait through stale and empty polls for the first new phrase", async () => {
       const first = voiceOverClient.enqueueAndTap(jest.fn());
       await jest.runAllTimersAsync();

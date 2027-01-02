@@ -173,6 +173,13 @@ describe("NVDA", () => {
       nvda = new NVDA();
     });
 
+    it("should reject an invalid initialTimeout before starting NVDA", async () => {
+      await expect(
+        nvda.start({ captureOptions: { initialTimeout: Infinity } }),
+      ).rejects.toThrow(RangeError);
+      expect(isAnyNVDARunning).not.toHaveBeenCalled();
+    });
+
     describe("when NVDA is not already running", () => {
       it("should start NVDA", async () => {
         await nvda.start();

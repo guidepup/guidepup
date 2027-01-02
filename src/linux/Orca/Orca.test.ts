@@ -222,6 +222,13 @@ describe("Orca", () => {
   });
 
   describe("start", () => {
+    it("should reject an invalid initialTimeout before starting Orca", async () => {
+      await expect(
+        orca.start({ captureOptions: { initialTimeout: NaN } }),
+      ).rejects.toThrow(RangeError);
+      expect(addTeardownHandler).not.toHaveBeenCalled();
+    });
+
     describe("when not on Linux", () => {
       beforeEach(() => {
         jest.mocked(isLinux).mockReturnValue(false);
