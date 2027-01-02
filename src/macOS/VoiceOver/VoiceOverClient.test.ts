@@ -353,6 +353,79 @@ describe("VoiceOverClient", () => {
     });
   });
 
+  describe("with an initialTimeout", () => {
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.mocked(cleanSpokenPhrase).mockImplementation((phrase) => phrase);
+      voiceOverClient = new VoiceOverClient({
+        captureOptions: { initialTimeout: 100 },
+      });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it("should wait through stale and empty polls for the first new phrase", async () => {
+      const first = voiceOverClient.enqueueAndTap(jest.fn());
+      await jest.runAllTimersAsync();
+      await first;
+
+      const next = voiceOverClient.enqueueAndTap(jest.fn());
+      await jest.advanceTimersByTimeAsync(10);
+      jest
+        .mocked(lastSpokenPhrase)
+        .mockResolvedValueOnce("")
+        .mockResolvedValue("new");
+      await jest.runAllTimersAsync();
+
+      expect((await next).spokenPhrase).toBe("new");
+    });
+
+    it("should stop waiting for speech at the command's deadline", async () => {
+      jest.mocked(lastSpokenPhrase).mockResolvedValue("");
+      const done = jest.fn();
+      const output = voiceOverClient.enqueueAndTap(jest.fn(), {
+        capture: true,
+        captureOptions: { initialTimeout: 20 },
+      });
+      output.then(done);
+
+      await jest.advanceTimersByTimeAsync(19);
+      expect(done).not.toHaveBeenCalled();
+      await jest.advanceTimersByTimeAsync(1);
+      expect(done).toHaveBeenCalledWith(
+        expect.objectContaining({ spokenPhrase: "" }),
+      );
+    });
+
+    it("should poll only once when a silent command sets the timeout to zero", async () => {
+      jest.mocked(lastSpokenPhrase).mockResolvedValue("");
+      const output = voiceOverClient.enqueueAndTap(jest.fn(), {
+        capture: true,
+        captureOptions: { initialTimeout: 0 },
+      });
+      await jest.runAllTimersAsync();
+
+      expect((await output).spokenPhrase).toBe("");
+      expect(lastSpokenPhrase).toHaveBeenCalledTimes(1);
+    });
+
+    it("should still collect subsequent phrases in full capture mode", async () => {
+      jest
+        .mocked(lastSpokenPhrase)
+        .mockResolvedValueOnce("first")
+        .mockResolvedValue("next");
+      const output = voiceOverClient.enqueueAndTap(jest.fn(), {
+        capture: true,
+        captureOptions: { initialTimeout: 0 },
+      });
+      await jest.runAllTimersAsync();
+
+      expect((await output).spokenPhrase).toBe("first. next");
+    });
+  });
+
   describe("when VO still has the last phrase of a capture with several phrases", () => {
     beforeEach(async () => {
       voiceOverClient = new VoiceOverClient({ capture: true });

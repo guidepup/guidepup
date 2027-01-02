@@ -417,6 +417,9 @@ export class VoiceOver extends BaseScreenReader implements IScreenReader {
    * capture set `{ capture: true }`, or to disable capture set
    * `{ capture: false }`.
    *
+   * To keep polling for a delayed first spoken phrase, set e.g.
+   * `{ captureOptions: { initialTimeout: 5000 } }`.
+   *
    * Note: Only one VoiceOver can run at a time. If a VoiceOver that Guidepup
    * did not start is running, such as your own, `start()` quits it and
    * `stop()` starts it again. To leave it off after `stop()`, set

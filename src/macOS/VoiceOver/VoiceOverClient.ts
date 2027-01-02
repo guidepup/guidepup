@@ -25,9 +25,11 @@ function countApproxWords(str) {
   return str.trim().split(/\s+/).length;
 }
 
+type ActionOptions = Pick<CommandOptions, "capture" | "captureOptions">;
+
 interface QueueAction {
   action: () => Promise<unknown>;
-  options?: Pick<CommandOptions, "capture">;
+  options?: ActionOptions;
   promise: Promise<unknown>;
   resolve: (value: unknown) => void;
   reject: (reason?: unknown) => void;
@@ -38,14 +40,16 @@ export class VoiceOverClient {
   #queue: QueueAction[] = [];
   #stopped = false;
   #capture: CommandOptions["capture"];
+  #captureOptions: CommandOptions["captureOptions"];
   #itemTextLogStore: string[] = [];
   #spokenPhraseLogStore: string[] = [];
   // The last phrase itself, as a log entry joins all the phrases of a capture.
   // Clearing the log keeps it.
   #previousSpokenPhrase = "";
 
-  constructor(options?: Pick<CommandOptions, "capture">) {
+  constructor(options?: ActionOptions) {
     this.#capture = options?.capture ?? DEFAULT_CAPTURE;
+    this.#captureOptions = options?.captureOptions;
   }
 
   /**
@@ -128,7 +132,7 @@ export class VoiceOverClient {
    */
   async enqueueAndTap<T>(
     action: () => Promise<T>,
-    options?: Pick<CommandOptions, "capture">,
+    options?: ActionOptions,
   ): Promise<Capture<T>> {
     if (this.#stopped) {
       throw new Error(ERR_VOICE_OVER_NOT_RUNNING);
@@ -230,10 +234,18 @@ export class VoiceOverClient {
     return "";
   }
 
-  async #pollForSpokenPhrases(options?: Pick<CommandOptions, "capture">) {
+  async #pollForSpokenPhrases(options?: ActionOptions) {
+    const initialTimeout =
+      options?.captureOptions?.initialTimeout ??
+      this.#captureOptions?.initialTimeout;
+    const timeout = Number.isFinite(initialTimeout)
+      ? Math.max(0, initialTimeout)
+      : undefined;
+    const start = Date.now();
+
     // Attempt to combat VO picking up previous spoken phrase even though we
     // should be confident the action has completed.
-    await delay(SPOKEN_PHRASES_POLL_INTERVAL);
+    await delay(Math.min(SPOKEN_PHRASES_POLL_INTERVAL, timeout ?? Infinity));
 
     const previousSpokenPhrase = this.#previousSpokenPhrase;
 
@@ -259,6 +271,23 @@ export class VoiceOverClient {
       }
 
       const phrase = cleanSpokenPhrase(rawLastSpokenPhrase);
+
+      // While waiting for new speech, don't spend the polling budget for
+      // collecting subsequent phrases or return the previous command's text.
+      if (
+        timeout !== undefined &&
+        !phrases.length &&
+        (!phrase || phrase === previousSpokenPhrase)
+      ) {
+        const remaining = timeout - (Date.now() - start);
+
+        if (remaining <= 0) {
+          return "";
+        }
+
+        await delay(Math.min(SPOKEN_PHRASES_POLL_INTERVAL, remaining));
+        continue;
+      }
 
       let pollTimeout;
 

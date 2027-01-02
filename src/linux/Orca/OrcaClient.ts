@@ -70,6 +70,7 @@ export class OrcaClient extends EventEmitter {
   #orcaService: OrcaService = null;
 
   #capture: CommandOptions["capture"] = null;
+  #captureOptions: CommandOptions["captureOptions"];
   #inFlight: Promise<unknown> | null = null;
   #queue: QueueAction[] = [];
   #spokenPhrases = [];
@@ -347,13 +348,14 @@ export class OrcaClient extends EventEmitter {
     );
   }
 
-  async start(options?: Pick<CommandOptions, "capture">) {
+  async start(options?: ActionOptions) {
     if (this.#started || this.#starting) {
       return;
     }
 
     this.#starting = true;
     this.#capture = options?.capture ?? DEFAULT_CAPTURE;
+    this.#captureOptions = options?.captureOptions;
 
     try {
       this.#runtimeDirectory = mkdtempSync(join(tmpdir(), "guidepup-orca-"));
@@ -439,6 +441,7 @@ export class OrcaClient extends EventEmitter {
     this.#orcaService = null;
 
     this.#capture = null;
+    this.#captureOptions = null;
     this.#inFlight = null;
     this.#queue = [];
 
@@ -541,7 +544,14 @@ export class OrcaClient extends EventEmitter {
         result = await action();
         debug("action completed");
 
-        timeoutId = setTimeout(timeoutHandler, SPEECH_DEBOUNCE_TIMEOUT);
+        timeoutId = setTimeout(
+          timeoutHandler,
+          spokenPhrases.length
+            ? SPEECH_DEBOUNCE_TIMEOUT
+            : (options?.captureOptions?.initialTimeout ??
+                this.#captureOptions?.initialTimeout ??
+                SPEECH_DEBOUNCE_TIMEOUT),
+        );
 
         await speechPromise;
 
