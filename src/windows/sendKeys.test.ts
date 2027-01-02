@@ -45,6 +45,23 @@ describe("sendKeys", () => {
     });
   });
 
+  describe("when a keystroke command with multiple modifiers is provided", () => {
+    const mockCommand = {
+      characters: "test-characters",
+      modifiers: [Modifiers.Control, Modifiers.Alt],
+    };
+
+    beforeEach(async () => {
+      await sendKeys(mockCommand);
+    });
+
+    it("should join modifier symbols without a separator", () => {
+      expect(runVbsScript).toHaveBeenCalledWith(expectedScript, {
+        GUIDEPUP_SEND_KEYS: `${mockCommand.modifiers[0].symbol}${mockCommand.modifiers[1].symbol}${mockCommand.characters}`,
+      });
+    });
+  });
+
   describe("when a keystroke command contains characters with special meaning", () => {
     it.each`
       description                       | characters                | expectedKeys
